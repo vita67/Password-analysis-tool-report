@@ -28,11 +28,6 @@ from werkzeug.security import check_password_hash, generate_password_hash
 load_dotenv()
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-TEMPLATE_DIR = os.path.join(BASE_DIR, "templates")
-print("BASE_DIR:", BASE_DIR)
-print("TEMPLATE_DIR:", TEMPLATE_DIR)
-print("TEMPLATE EXISTS:", os.path.exists(TEMPLATE_DIR))
-print("INDEX EXISTS:", os.path.exists(os.path.join(TEMPLATE_DIR, "index.html")))
 USERS_FILE = os.path.join(BASE_DIR, "users.json")
 HISTORY_FILE = os.path.join(BASE_DIR, "analysis_history.json")
 
@@ -54,11 +49,7 @@ _scheduler = None
 
 
 def create_app(test_config=None):
-    app = Flask(
-    __name__,
-    template_folder=os.path.join(BASE_DIR, "templates"),
-    static_folder=os.path.join(BASE_DIR, "static")
-)
+    app = Flask(__name__)
     app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY") or secrets.token_hex(32)
     app.config["SESSION_COOKIE_HTTPONLY"] = True
     app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
