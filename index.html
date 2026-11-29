@@ -1,0 +1,105 @@
+{% extends "base.html" %}
+{% block title %}Home | Password Analysis Tool{% endblock %}
+
+{% block content %}
+<section class="hero">
+  <div class="hero-content">
+    <span class="badge">30-Day Expiry Reminder &amp; Auto Email Alerts</span>
+    <h1>Password Analysis Tool with Expiry Reminder &amp; Email Notification</h1>
+    <p class="hero-subtitle">
+      Evaluate password strength in real time, receive personalized security recommendations,
+      track your analysis history, and get automatic 30-day password expiry reminders with email alerts.
+    </p>
+    <div class="hero-actions">
+      {% if session.get('user_id') %}
+        <a href="{{ url_for('dashboard') }}" class="btn btn-primary btn-lg">Go to Dashboard</a>
+        <a href="{{ url_for('analyze') }}" class="btn btn-outline btn-lg">Analyze a Password</a>
+      {% else %}
+        <a href="{{ url_for('register') }}" class="btn btn-primary btn-lg">Register Now</a>
+        <a href="{{ url_for('login') }}" class="btn btn-outline btn-lg">Login</a>
+      {% endif %}
+    </div>
+  </div>
+  <div class="hero-card">
+    <div class="mock-meter">
+      <div class="mock-header">
+        <span>Live Security Check</span>
+        <span class="pill pill-strong">Strong &bull; 5/5</span>
+      </div>
+      <div class="progress-track">
+        <div class="progress-fill strong" style="width: 100%;"></div>
+      </div>
+      <ul class="check-preview">
+        <li class="passed">&#10003; Minimum 8 characters</li>
+        <li class="passed">&#10003; Uppercase &amp; lowercase letters</li>
+        <li class="passed">&#10003; Numbers &amp; special characters</li>
+        <li class="passed">&#10003; 30-day expiry tracking active</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section class="section">
+  <div class="section-header">
+    <h2>Purpose &amp; Importance of Strong Passwords</h2>
+    <p>Why password analysis and periodic rotation matter for everyday account security.</p>
+  </div>
+  <div class="grid-2">
+    <article class="card">
+      <h3>&#128737; Purpose of Password Analysis</h3>
+      <p>
+        Weak or predictable passwords are one of the most common entry points for unauthorized access.
+        Our Password Analysis Tool inspects five essential complexity criteria, scores your password out of 5,
+        and provides actionable recommendations without ever saving the password you test.
+      </p>
+    </article>
+    <article class="card">
+      <h3>&#9200; Why Strong &amp; Rotated Passwords Matter</h3>
+      <p>
+        Combining length, uppercase and lowercase letters, digits, and special characters dramatically increases
+        resistance against brute-force and dictionary attacks. Pairing strong passwords with a 30-day expiry
+        reminder and automatic email notification ensures your credentials stay fresh and protected.
+      </p>
+    </article>
+  </div>
+</section>
+
+<section class="section">
+  <div class="section-header">
+    <h2>Main Project Features</h2>
+    <p>Everything built into one secure, responsive Flask web application.</p>
+  </div>
+  <div class="grid-3">
+    <div class="card feature-card">
+      <div class="feature-icon">&#128269;</div>
+      <h3>5-Point Strength Analysis</h3>
+      <p>Evaluates length, uppercase, lowercase, numbers, and special characters with Weak, Medium, and Strong ratings.</p>
+    </div>
+    <div class="card feature-card">
+      <div class="feature-icon">&#128161;</div>
+      <h3>Dynamic Recommendations</h3>
+      <p>Generates instant, personalized suggestions based on any missing security requirements.</p>
+    </div>
+    <div class="card feature-card">
+      <div class="feature-icon">&#128202;</div>
+      <h3>Reports &amp; History</h3>
+      <p>View detailed analysis reports and user-specific history without ever storing actual analyzed passwords.</p>
+    </div>
+    <div class="card feature-card">
+      <div class="feature-icon">&#128197;</div>
+      <h3>30-Day Expiry Reminder</h3>
+      <p>Tracks password age with green normal status, 3-day yellow warning, and red expired alert banners.</p>
+    </div>
+    <div class="card feature-card">
+      <div class="feature-icon">&#9993;</div>
+      <h3>Automatic Email Alerts</h3>
+      <p>Background scheduler checks expired accounts and sends one Gmail SMTP notification per expiry cycle.</p>
+    </div>
+    <div class="card feature-card">
+      <div class="feature-icon">&#128272;</div>
+      <h3>Secure by Design</h3>
+      <p>Werkzeug password hashing, Flask sessions, CSRF protection, and atomic JSON file storage.</p>
+    </div>
+  </div>
+</section>
+{% endblock %}

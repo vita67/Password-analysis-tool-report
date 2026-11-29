@@ -1,0 +1,124 @@
+{% extends "base.html" %}
+{% block title %}Dashboard | Password Analysis Tool{% endblock %}
+
+{% block content %}
+<section class="page-header">
+  <div>
+    <h1>Welcome, {{ user.username }}!</h1>
+    <p class="muted">Manage your password security, view analysis metrics, and monitor your 30-day expiry status.</p>
+  </div>
+  <div class="header-actions">
+    <a href="{{ url_for('analyze') }}" class="btn btn-primary">Analyze Password</a>
+    <a href="{{ url_for('report_latest') }}" class="btn btn-outline">View Latest Report</a>
+    <a href="{{ url_for('history') }}" class="btn btn-outline">Analysis History</a>
+    <a href="{{ url_for('update_password') }}" class="btn btn-outline">Update Password</a>
+    <a href="{{ url_for('logout') }}" class="btn btn-danger-outline">Logout</a>
+  </div>
+</section>
+
+<!-- Password Expiry Notification Banner -->
+<section class="expiry-banner expiry-{{ expiry.status }}" role="alert">
+  <div class="expiry-banner-body">
+    <div class="expiry-title">
+      {% if expiry.status == 'normal' %}
+        <span class="status-dot dot-green"></span>
+        <strong>Password Status: Active ({{ expiry.remaining_days }} days remaining)</strong>
+      {% elif expiry.status == 'warning' %}
+        <span class="status-dot dot-orange"></span>
+        <strong>Password Expiry Warning ({{ expiry.remaining_days }} day(s) remaining)</strong>
+      {% else %}
+        <span class="status-dot dot-red"></span>
+        <strong>Password Expired</strong>
+      {% endif %}
+    </div>
+    <p>{{ expiry.message }}</p>
+    <div class="expiry-meta">
+      <span><strong>Expiry Date:</strong> {{ expiry.expiry_date_formatted }}</span>
+      <span><strong>Remaining Days:</strong> {{ expiry.remaining_days }}</span>
+      <span>
+        <strong>Email Notification:</strong>
+        {% if expiry.email_notified %}
+          <span class="pill pill-weak">Sent to {{ user.email }}</span>
+        {% else %}
+          <span class="pill pill-neutral">Pending / Not Needed</span>
+        {% endif %}
+      </span>
+    </div>
+  </div>
+  <div class="expiry-banner-action">
+    <a href="{{ url_for('update_password') }}" class="btn {% if expiry.status == 'expired' %}btn-danger{% else %}btn-primary{% endif %}">
+      Update Password
+    </a>
+  </div>
+</section>
+
+<!-- Stats Cards -->
+<section class="stats-grid">
+  <div class="card stat-card">
+    <span class="stat-label">Total Analyses</span>
+    <span class="stat-value">{{ stats.total }}</span>
+  </div>
+  <div class="card stat-card stat-weak">
+    <span class="stat-label">Weak Passwords</span>
+    <span class="stat-value">{{ stats.weak }}</span>
+  </div>
+  <div class="card stat-card stat-medium">
+    <span class="stat-label">Medium Passwords</span>
+    <span class="stat-value">{{ stats.medium }}</span>
+  </div>
+  <div class="card stat-card stat-strong">
+    <span class="stat-label">Strong Passwords</span>
+    <span class="stat-value">{{ stats.strong }}</span>
+  </div>
+  <div class="card stat-card">
+    <span class="stat-label">Expiry Date</span>
+    <span class="stat-value stat-date">{{ expiry.expiry_date_short }}</span>
+  </div>
+  <div class="card stat-card">
+    <span class="stat-label">Remaining Days</span>
+    <span class="stat-value">{{ expiry.remaining_days }}</span>
+  </div>
+</section>
+
+<!-- Recent Analyses -->
+<section class="card">
+  <div class="card-header-row">
+    <h2>Recent Analysis Activity</h2>
+    <a href="{{ url_for('history') }}" class="link">View All History &rarr;</a>
+  </div>
+  {% if recent_history %}
+    <div class="table-responsive">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Date &amp; Time</th>
+            <th>Strength</th>
+            <th>Score</th>
+            <th>Primary Recommendation</th>
+            <th>Report</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for item in recent_history %}
+            <tr>
+              <td>{{ item.created_at[:19].replace('T', ' ') }} UTC</td>
+              <td>
+                <span class="pill pill-{{ item.strength|lower }}">{{ item.strength }}</span>
+              </td>
+              <td><strong>{{ item.score }} / 5</strong></td>
+              <td>{{ item.recommendations[0] if item.recommendations else '—' }}</td>
+              <td>
+                <a href="{{ url_for('report_detail', analysis_id=item.analysis_id) }}" class="btn btn-outline btn-xs">
+                  View Report
+                </a>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <p class="muted">No password analyses recorded yet. Click <strong>Analyze Password</strong> to run your first check.</p>
+  {% endif %}
+</section>
+{% endblock %}
