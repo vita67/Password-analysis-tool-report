@@ -1,0 +1,8 @@
+
+.env
+users.json
+analysis_history.json
+__pycache__/
+*.pyc
+.venv/
+venv/
