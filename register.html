@@ -1,3 +1,4 @@
+
 {% extends "base.html" %}
 {% block title %}Register | Password Analysis Tool{% endblock %}
 
@@ -5,87 +6,44 @@
 <section class="auth-wrapper">
   <div class="card auth-card">
     <h2>Create an Account</h2>
-    <form method="POST" action="{{ url_for('register') }}" class="form-stack" id="registerForm" novalidate>
+    <p class="muted">Register with your email to receive 30-day password expiry notifications.</p>
 
-    <form method="POST" action="{{ url_for('register') }}" class="form-stack" novalidate>
+    <form method="POST" action="{{ url_for('register') }}" class="form-stack" id="registerForm" novalidate>
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 
       <div class="form-group">
         <label for="username">Username</label>
-        <input
-          type="text"
-          id="username"
-          name="username"
-          value="{{ username or '' }}"
-          placeholder="e.g. john_doe"
-          minlength="3"
-          maxlength="30"
-          required
-          autocomplete="username"
-        >
+        <input type="text" id="username" name="username"
+          value="{{ username or '' }}" placeholder="e.g. john_doe"
+          minlength="3" maxlength="30" required autocomplete="username">
         <small class="hint">3–30 characters: letters, numbers, dots, hyphens, underscores.</small>
       </div>
 
       <div class="form-group">
         <label for="email">Email Address</label>
-        <input
-          type="email"
-          id="email"
-          name="email"
-          value="{{ email or '' }}"
-          placeholder="you@example.com"
-          required
-          autocomplete="email"
-        >
+        <input type="email" id="email" name="email"
+          value="{{ email or '' }}" placeholder="you@example.com"
+          required autocomplete="email">
         <small class="hint">Used for automatic password expiry email notifications.</small>
       </div>
 
       <div class="form-group">
         <label for="password">Password</label>
         <div class="input-with-toggle">
-          <input
-            type="password"
-            id="password"
-            name="password"
-            placeholder="Minimum 8 characters"
-            minlength="8"
-            required
-            autocomplete="new-password"
-          >
+          <input type="password" id="password" name="password"
+            placeholder="Minimum 8 characters" minlength="8"
+            required autocomplete="new-password">
           <button type="button" class="toggle-visibility" data-target="password">Show</button>
         </div>
-            </div>
-
-      <!-- Password Strength Meter -->
-      <div class="registration-strength">
-        <p>Password Strength: <strong id="strengthText">Weak</strong></p>
-
-        <div class="strength-track">
-          <div id="strengthBar" class="strength-bar weak"></div>
-        </div>
-
-        <p id="strengthMessage">Enter a password to check its strength.</p>
-
-        <ul class="strength-checklist">
-          <li id="lengthCheck" class="pending">At least 8 characters</li>
-          <li id="upperCheck" class="pending">One uppercase letter</li>
-          <li id="lowerCheck" class="pending">One lowercase letter</li>
-          <li id="numberCheck" class="pending">One number</li>
-          <li id="specialCheck" class="pending">One special character</li>
-        </ul>
-                </div>
       </div>
 
       <!-- Password Strength Meter -->
       <div class="registration-strength">
         <p>Password Strength: <strong id="strengthText">Weak</strong></p>
-
         <div class="strength-track">
           <div id="strengthBar" class="strength-bar weak"></div>
         </div>
-
         <p id="strengthMessage">Enter a password to check its strength.</p>
-
         <ul class="strength-checklist">
           <li id="lengthCheck" class="pending">At least 8 characters</li>
           <li id="upperCheck" class="pending">One uppercase letter</li>
@@ -98,15 +56,9 @@
       <div class="form-group">
         <label for="confirm_password">Confirm Password</label>
         <div class="input-with-toggle">
-          <input
-            type="password"
-            id="confirm_password"
-            name="confirm_password"
-            placeholder="Re-enter your password"
-            minlength="8"
-            required
-            autocomplete="new-password"
-          >
+          <input type="password" id="confirm_password"
+            name="confirm_password" placeholder="Re-enter your password"
+            minlength="8" required autocomplete="new-password">
           <button type="button" class="toggle-visibility" data-target="confirm_password">Show</button>
         </div>
         <small class="hint" id="matchHint"></small>
