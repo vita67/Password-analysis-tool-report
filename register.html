@@ -54,6 +54,25 @@
           >
           <button type="button" class="toggle-visibility" data-target="password">Show</button>
         </div>
+            </div>
+
+      <!-- Password Strength Meter -->
+      <div class="registration-strength">
+        <p>Password Strength: <strong id="strengthText">Weak</strong></p>
+
+        <div class="strength-track">
+          <div id="strengthBar" class="strength-bar weak"></div>
+        </div>
+
+        <p id="strengthMessage">Enter a password to check its strength.</p>
+
+        <ul class="strength-checklist">
+          <li id="lengthCheck" class="pending">At least 8 characters</li>
+          <li id="upperCheck" class="pending">One uppercase letter</li>
+          <li id="lowerCheck" class="pending">One lowercase letter</li>
+          <li id="numberCheck" class="pending">One number</li>
+          <li id="specialCheck" class="pending">One special character</li>
+        </ul>
       </div>
 
       <div class="form-group">
