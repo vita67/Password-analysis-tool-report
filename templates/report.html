@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% block title %}Analysis Report | Password Analysis Tool{% endblock %}
+
+{% block content %}
+<section class="page-header">
+  <div>
+    <h1>Password Analysis Report</h1>
+    <p class="muted">Generated on {{ report.created_at_formatted }}. Actual analyzed passwords are never stored or displayed.</p>
+  </div>
+  <div class="header-actions">
+    <a href="{{ url_for('analyze') }}" class="btn btn-primary">Analyze Another</a>
+    <a href="{{ url_for('history') }}" class="btn btn-outline">View History</a>
+    <a href="{{ url_for('dashboard') }}" class="btn btn-outline">Dashboard</a>
+  </div>
+</section>
+
+<div class="card report-summary">
+  <div class="report-score-row">
+    <div>
+      <span class="stat-label">Password Strength</span>
+      <div class="report-badge-wrap">
+        <span class="pill pill-{{ report.strength|lower }} pill-lg">{{ report.strength }}</span>
+      </div>
+    </div>
+    <div>
+      <span class="stat-label">Overall Score</span>
+      <div class="report-score-value">{{ report.score }} / 5</div>
+    </div>
+    <div>
+      <span class="stat-label">Analysis Date &amp; Time</span>
+      <div class="report-date">{{ report.created_at_formatted }}</div>
+    </div>
+  </div>
+  <div class="progress-track">
+    <div class="progress-fill {{ report.strength|lower }}" style="width: {{ (report.score / 5) * 100 }}%;"></div>
+  </div>
+</div>
+
+<div class="grid-2">
+  <section class="card">
+    <h2>&#10003; Completed Requirements ({{ report.completed_requirements|length }})</h2>
+    {% if report.completed_requirements %}
+      <ul class="requirements-list">
+        {% for req in report.completed_requirements %}
+          <li class="req-item passed"><span class="req-icon">&#10003;</span> {{ req }}</li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <p class="muted">No security requirements were met.</p>
+    {% endif %}
+  </section>
+
+  <section class="card">
+    <h2>&#10007; Missing Requirements ({{ report.missing_requirements|length }})</h2>
+    {% if report.missing_requirements %}
+      <ul class="requirements-list">
+        {% for req in report.missing_requirements %}
+          <li class="req-item failed"><span class="req-icon">&#10007;</span> {{ req }}</li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <p class="muted">All 5 security requirements were satisfied!</p>
+    {% endif %}
+  </section>
+</div>
+
+<section class="card">
+  <h2>Personalized Recommendations</h2>
+  <ul class="recommendations-list">
+    {% for rec in report.recommendations %}
+      <li>{{ rec }}</li>
+    {% endfor %}
+  </ul>
+</section>
+{% endblock %}
