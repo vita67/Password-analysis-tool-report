@@ -158,7 +158,6 @@ document.addEventListener("DOMContentLoaded", () => {
       });
     }
   }
-});
   // Registration Password Strength Meter
   const registerForm = document.getElementById("registerForm");
   const registerPassword = document.getElementById("password");
@@ -236,3 +235,5 @@ document.addEventListener("DOMContentLoaded", () => {
 
     updateRegistrationStrength();
   }
+});
+}
