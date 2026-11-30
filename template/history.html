@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block title %}Analysis History | Password Analysis Tool{% endblock %}
+
+{% block content %}
+<section class="page-header">
+  <div>
+    <h1>Your Analysis History</h1>
+    <p class="muted">Only metadata and recommendations are stored. Your records are private to your account.</p>
+  </div>
+  <div class="header-actions">
+    <a href="{{ url_for('analyze') }}" class="btn btn-primary">New Analysis</a>
+    <a href="{{ url_for('dashboard') }}" class="btn btn-outline">Dashboard</a>
+  </div>
+</section>
+
+<section class="card">
+  {% if records %}
+    <div class="table-responsive">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>Analysis Date</th>
+            <th>Strength</th>
+            <th>Score</th>
+            <th>Recommendations</th>
+            <th>Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for rec in records %}
+            <tr>
+              <td>{{ loop.index }}</td>
+              <td>{{ rec.created_at_formatted }}</td>
+              <td><span class="pill pill-{{ rec.strength|lower }}">{{ rec.strength }}</span></td>
+              <td><strong>{{ rec.score }} / 5</strong></td>
+              <td>
+                <ul class="compact-list">
+                  {% for item in rec.recommendations %}
+                    <li>{{ item }}</li>
+                  {% endfor %}
+                </ul>
+              </td>
+              <td>
+                <a href="{{ url_for('report_detail', analysis_id=rec.analysis_id) }}" class="btn btn-outline btn-xs">
+                  View Report
+                </a>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <div class="empty-state">
+      <p class="muted">You have not performed any password analyses yet.</p>
+      <a href="{{ url_for('analyze') }}" class="btn btn-primary">Analyze Your First Password</a>
+    </div>
+  {% endif %}
+</section>
+{% endblock %}

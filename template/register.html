@@ -1,0 +1,125 @@
+{% extends "base.html" %}
+{% block title %}Register | Password Analysis Tool{% endblock %}
+
+{% block content %}
+<section class="auth-wrapper">
+  <div class="card auth-card">
+    <h2>Create an Account</h2>
+    <p class="muted">Register with your email to receive 30-day password expiry notifications.</p>
+
+    <form id="registerForm" method="POST" action="{{ url_for('register') }}" class="form-stack" novalidate>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div id="regValidationAlert" class="alert alert-danger" role="alert" hidden></div>
+
+      <div class="form-group">
+        <label for="username">Username</label>
+        <input
+          type="text"
+          id="username"
+          name="username"
+          value="{{ username or '' }}"
+          placeholder="e.g. john_doe"
+          minlength="3"
+          maxlength="30"
+          required
+          autocomplete="username"
+        >
+        <small class="hint">3–30 characters: letters, numbers, dots, hyphens, underscores.</small>
+      </div>
+
+      <div class="form-group">
+        <label for="email">Email Address</label>
+        <input
+          type="email"
+          id="email"
+          name="email"
+          value="{{ email or '' }}"
+          placeholder="you@example.com"
+          required
+          autocomplete="email"
+        >
+        <small class="hint">Used for automatic password expiry email notifications.</small>
+      </div>
+
+      <div class="form-group">
+        <label for="password">Password</label>
+        <div class="input-with-toggle">
+          <input
+            type="password"
+            id="password"
+            name="password"
+            placeholder="Minimum 8 characters"
+            minlength="8"
+            required
+            autocomplete="new-password"
+          >
+          <button type="button" class="toggle-visibility" data-target="password">Show</button>
+        </div>
+      </div>
+
+      <div class="reg-analyzer-panel" aria-live="polite">
+        <div class="meter-box">
+          <div class="meter-header">
+            <span>Strength: <strong id="regStrengthLabel">Not Evaluated</strong></span>
+            <span>Score: <strong id="regScoreLabel">0 / 5</strong></span>
+          </div>
+          <div class="progress-track">
+            <div class="progress-fill" id="regStrengthBar" style="width: 0%;"></div>
+          </div>
+        </div>
+
+        <div class="reg-checklist-block">
+          <h3 class="reg-subheading">Password Requirements</h3>
+          <ul class="requirements-list compact-req-list" id="regRequirementsList">
+            <li data-req="length" class="req-item pending">
+              <span class="req-icon">&#9675;</span> Minimum 8 characters
+            </li>
+            <li data-req="uppercase" class="req-item pending">
+              <span class="req-icon">&#9675;</span> At least one uppercase letter (A–Z)
+            </li>
+            <li data-req="lowercase" class="req-item pending">
+              <span class="req-icon">&#9675;</span> At least one lowercase letter (a–z)
+            </li>
+            <li data-req="numbers" class="req-item pending">
+              <span class="req-icon">&#9675;</span> At least one number (0–9)
+            </li>
+            <li data-req="special" class="req-item pending">
+              <span class="req-icon">&#9675;</span> At least one special character (!@#$%^&amp;*...)
+            </li>
+          </ul>
+        </div>
+
+        <div class="reg-rec-block">
+          <h3 class="reg-subheading">Password Recommendations</h3>
+          <ul class="recommendations-list compact-rec-list" id="regRecommendationsList">
+            <li class="muted">Start typing a password to receive dynamic recommendations.</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label for="confirm_password">Confirm Password</label>
+        <div class="input-with-toggle">
+          <input
+            type="password"
+            id="confirm_password"
+            name="confirm_password"
+            placeholder="Re-enter your password"
+            minlength="8"
+            required
+            autocomplete="new-password"
+          >
+          <button type="button" class="toggle-visibility" data-target="confirm_password">Show</button>
+        </div>
+        <small class="hint" id="matchHint"></small>
+      </div>
+
+      <button type="submit" class="btn btn-primary btn-block">Create Account</button>
+    </form>
+
+    <p class="auth-footer">
+      Already have an account? <a href="{{ url_for('login') }}">Login here</a>.
+    </p>
+  </div>
+</section>
+{% endblock %}

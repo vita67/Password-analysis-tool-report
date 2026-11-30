@@ -49,7 +49,7 @@ _scheduler = None
 
 
 def create_app(test_config=None):
-    app = Flask(__name__)
+    app = Flask(__name__, template_folder="template")
     app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY") or secrets.token_hex(32)
     app.config["SESSION_COOKIE_HTTPONLY"] = True
     app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
@@ -120,8 +120,13 @@ def create_app(test_config=None):
                 )
             if not email or not EMAIL_REGEX.match(email):
                 errors.append("Please enter a valid email address.")
-            if len(password) < 8:
-                errors.append("Password must be at least 8 characters long.")
+            pw_evaluation = evaluate_password(password)
+            if pw_evaluation["score"] < 5:
+                errors.append(
+                    "Password must meet all 5 security requirements ("
+                    + ", ".join(pw_evaluation["missing_requirements"])
+                    + ")."
+                )
             if password != confirm_password:
                 errors.append("Password and confirm password do not match.")
 
@@ -644,4 +649,5 @@ def start_expiry_scheduler(users_file):
 app = create_app()
 
 if __name__ == "__main__":
-    app.run(debug=True)
+    port = int(os.environ.get("PORT", 5000))
+    app.run(host="0.0.0.0", port=port, debug=False)
