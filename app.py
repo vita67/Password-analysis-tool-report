@@ -31,8 +31,8 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 USERS_FILE = os.path.join(BASE_DIR, "users.json")
 HISTORY_FILE = os.path.join(BASE_DIR, "analysis_history.json")
 
-PASSWORD_VALIDITY_DAYS = 30
-WARNING_THRESHOLD_DAYS = 3
+PASSWORD_VALIDITY_HOURS = 1
+WARNING_THRESHOLD_MINUTES = 10
 
 EMAIL_REGEX = re.compile(r"^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$")
 USERNAME_REGEX = re.compile(r"^[A-Za-z0-9_.-]{3,30}$")
@@ -143,7 +143,7 @@ def create_app(test_config=None):
                 return render_template("register.html", username=username, email=email), 400
 
             now = utc_now()
-            expiry = now + timedelta(days=PASSWORD_VALIDITY_DAYS)
+            expiry = now + timedelta(hours=PASSWORD_VALIDITY_HOURS)
             new_user = {
                 "user_id": str(uuid.uuid4()),
                 "username": username,
@@ -334,7 +334,7 @@ def create_app(test_config=None):
                 return render_template("update_password.html", expiry=expiry_info), 400
 
             now = utc_now()
-            new_expiry = now + timedelta(days=PASSWORD_VALIDITY_DAYS)
+            new_expiry = now + timedelta(hours=PASSWORD_VALIDITY_HOURS)
 
             with _file_lock:
                 users = read_json(app.config["USERS_FILE"])
@@ -349,7 +349,7 @@ def create_app(test_config=None):
                 write_json(app.config["USERS_FILE"], users)
 
             flash(
-                "Password updated successfully! Your 30-day validity period and email notification status have been reset.",
+                "Password updated successfully! Your 1-hour validity period and email notification status have been reset.",
                 "success",
             )
             return redirect(url_for("dashboard"))
@@ -430,43 +430,56 @@ def parse_iso_datetime(value):
     return dt
 
 
+def format_remaining_time(total_seconds):
+    seconds = max(0, int(total_seconds))
+    hours, remainder = divmod(seconds, 3600)
+    minutes, secs = divmod(remainder, 60)
+    if hours > 0:
+        return f"{hours}h {minutes:02d}m {secs:02d}s"
+    return f"{minutes}m {secs:02d}s"
+
+
 def compute_expiry_info(user, now=None):
     now = now or utc_now()
     created_dt = parse_iso_datetime(user["password_created_at"])
-    expiry_str = user.get("password_expiry_date")
-    expiry_dt = (
-        parse_iso_datetime(expiry_str)
-        if expiry_str
-        else created_dt + timedelta(days=PASSWORD_VALIDITY_DAYS)
-    )
+    expiry_dt = created_dt + timedelta(hours=PASSWORD_VALIDITY_HOURS)
 
     delta = expiry_dt - now
     total_seconds = delta.total_seconds()
+    warning_threshold_seconds = WARNING_THRESHOLD_MINUTES * 60
+
     if total_seconds <= 0:
-        remaining_days = 0
+        remaining_seconds = 0
+        remaining_minutes = 0
+        remaining_time_formatted = "0m 00s"
         status = "expired"
         message = (
-            "Your password has been used for one month. "
+            "Your password has expired after the 1-hour validity period. "
             "Please update your password to keep your account secure."
         )
     else:
-        # Round up partial days while > 0 so 29d 23h shows 30 days, and <= 3d triggers warning
-        remaining_days = int((total_seconds + 86399) // 86400)
-        if remaining_days <= WARNING_THRESHOLD_DAYS:
+        remaining_seconds = int(total_seconds)
+        remaining_minutes = (remaining_seconds + 59) // 60
+        remaining_time_formatted = format_remaining_time(remaining_seconds)
+        if total_seconds <= warning_threshold_seconds:
             status = "warning"
             message = (
-                "Your password will expire soon. "
+                f"Your password will expire soon ({remaining_time_formatted} remaining). "
                 "Please update your password to keep your account secure."
             )
         else:
             status = "normal"
-            message = f"Your password is active and valid for {remaining_days} more day(s)."
+            message = f"Your password is active and valid for {remaining_time_formatted}."
 
     return {
         "created_at_formatted": created_dt.strftime("%Y-%m-%d %H:%M UTC"),
-        "expiry_date_formatted": expiry_dt.strftime("%Y-%m-%d %H:%M UTC"),
-        "expiry_date_short": expiry_dt.strftime("%Y-%m-%d"),
-        "remaining_days": remaining_days,
+        "expiry_date_formatted": expiry_dt.strftime("%Y-%m-%d %H:%M:%S UTC"),
+        "expiry_time_short": expiry_dt.strftime("%H:%M UTC"),
+        "expiry_iso": expiry_dt.isoformat(),
+        "remaining_seconds": remaining_seconds,
+        "remaining_minutes": remaining_minutes,
+        "remaining_time_formatted": remaining_time_formatted,
+        "warning_threshold_seconds": warning_threshold_seconds,
         "status": status,
         "is_expired": status == "expired",
         "message": message,
@@ -570,7 +583,7 @@ def send_expiry_email(to_email):
     msg["To"] = to_email
     msg.set_content(
         "Dear User,\n\n"
-        "Your account password has reached its 30-day validity period.\n\n"
+        "Your account password has reached its 1-hour validity period.\n\n"
         "For better account security, please update your password as soon as possible.\n\n"
         "Log in to the Password Analysis Tool and use the Update Password option.\n\n"
         "Thank you,\n"
@@ -633,7 +646,7 @@ def start_expiry_scheduler(users_file):
     if _scheduler is not None and _scheduler.running:
         return
 
-    interval_minutes = int(os.environ.get("EXPIRY_CHECK_INTERVAL_MINUTES", "5"))
+    interval_minutes = int(os.environ.get("EXPIRY_CHECK_INTERVAL_MINUTES", "1"))
     _scheduler = BackgroundScheduler(daemon=True)
     _scheduler.add_job(
         func=lambda: check_all_expired_users(users_file),
