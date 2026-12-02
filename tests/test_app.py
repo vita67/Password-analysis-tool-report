@@ -115,16 +115,20 @@ class PasswordToolTestCase(unittest.TestCase):
             b'id="regStrengthLabel"',
             b'id="regScoreLabel"',
             b'id="regStrengthBar"',
-            b'id="regRequirementsList"',
             b'id="regRecommendationsList"',
             b'id="regValidationAlert"',
+        ]:
+            self.assertIn(marker, resp.data)
+        for removed in [
+            b'id="regRequirementsList"',
+            b"Password Requirements",
             b'data-req="length"',
             b'data-req="uppercase"',
             b'data-req="lowercase"',
             b'data-req="numbers"',
             b'data-req="special"',
         ]:
-            self.assertIn(marker, resp.data)
+            self.assertNotIn(removed, resp.data)
 
     def test_registration_rejects_weak_medium_and_mismatched_passwords(self):
         # Weak password (< 8 chars, missing uppercase/numbers/special)
@@ -193,12 +197,22 @@ class PasswordToolTestCase(unittest.TestCase):
         secret_pw = "MySuperSecret#99"
         resp = self.client.get("/analyze")
         token = self._extract_csrf(resp.data)
-        self.assertNotIn(b'id="requirementsList"', resp.data)
-        self.assertNotIn(b"Security Requirements", resp.data)
-        self.assertIn(b'id="strengthLabel"', resp.data)
-        self.assertIn(b'id="scoreLabel"', resp.data)
-        self.assertIn(b'id="strengthBar"', resp.data)
-        self.assertIn(b'id="recommendationsList"', resp.data)
+        for marker in [
+            b'id="analyzePassword"',
+            b'class="toggle-visibility"',
+            b'id="strengthLabel">Not Evaluated<',
+            b'id="scoreLabel">0 / 5<',
+            b'id="strengthBar"',
+            b"Password Requirements",
+            b'id="requirementsList"',
+            b'data-req="length"',
+            b'data-req="uppercase"',
+            b'data-req="lowercase"',
+            b'data-req="numbers"',
+            b'data-req="special"',
+            b'id="recommendationsList"',
+        ]:
+            self.assertIn(marker, resp.data)
 
         post_resp = self.client.post(
             "/analyze",
