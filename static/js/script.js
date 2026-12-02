@@ -115,7 +115,7 @@ document.addEventListener("DOMContentLoaded", () => {
     recList,
     clearBtn,
   }) => {
-    if (!input || !strengthLabel || !scoreLabel || !strengthBar || !reqList || !recList) {
+    if (!input || !strengthLabel || !scoreLabel || !strengthBar || !recList) {
       return null;
     }
 
@@ -128,11 +128,13 @@ document.addEventListener("DOMContentLoaded", () => {
         strengthBar.style.width = "0%";
         strengthBar.className = "progress-fill";
 
-        reqList.querySelectorAll(".req-item").forEach((li) => {
-          li.className = "req-item pending";
-          const icon = li.querySelector(".req-icon");
-          if (icon) icon.innerHTML = "&#9675;";
-        });
+        if (reqList) {
+          reqList.querySelectorAll(".req-item").forEach((li) => {
+            li.className = "req-item pending";
+            const icon = li.querySelector(".req-icon");
+            if (icon) icon.innerHTML = "&#9675;";
+          });
+        }
 
         recList.innerHTML =
           '<li class="muted">Start typing a password to receive dynamic recommendations.</li>';
@@ -141,15 +143,17 @@ document.addEventListener("DOMContentLoaded", () => {
 
       const result = evaluatePasswordStrength(pw);
 
-      PASSWORD_RULES.forEach((rule) => {
-        const passed = result.ruleResults[rule.key];
-        const li = reqList.querySelector(`[data-req="${rule.key}"]`);
-        if (li) {
-          li.className = `req-item ${passed ? "passed" : "failed"}`;
-          const icon = li.querySelector(".req-icon");
-          if (icon) icon.innerHTML = passed ? "&#10003;" : "&#10007;";
-        }
-      });
+      if (reqList) {
+        PASSWORD_RULES.forEach((rule) => {
+          const passed = result.ruleResults[rule.key];
+          const li = reqList.querySelector(`[data-req="${rule.key}"]`);
+          if (li) {
+            li.className = `req-item ${passed ? "passed" : "failed"}`;
+            const icon = li.querySelector(".req-icon");
+            if (icon) icon.innerHTML = passed ? "&#10003;" : "&#10007;";
+          }
+        });
+      }
 
       strengthLabel.textContent = result.strength;
       strengthLabel.className = `strength-${result.cls}`;
@@ -251,5 +255,84 @@ document.addEventListener("DOMContentLoaded", () => {
         }
       }
     });
+  }
+
+  // Live Password Expiry Countdown on Dashboard
+  const expiryBanner = document.getElementById("expiryBanner");
+  if (expiryBanner && expiryBanner.dataset.expiryIso) {
+    const expiryMs = Date.parse(expiryBanner.dataset.expiryIso);
+    const warningSeconds = Number(expiryBanner.dataset.warningSeconds || 600);
+    const expiryTitle = document.getElementById("expiryTitle");
+    const expiryMessage = document.getElementById("expiryMessage");
+    const remainingTimeMeta = document.getElementById("remainingTimeMeta");
+    const remainingTimeCard = document.getElementById("remainingTimeCard");
+    const expiryUpdateBtn = document.getElementById("expiryUpdateBtn");
+    const notificationStatusPill = document.getElementById("notificationStatusPill");
+
+    const formatRemaining = (totalSeconds) => {
+      const secs = Math.max(0, Math.floor(totalSeconds));
+      const hours = Math.floor(secs / 3600);
+      const minutes = Math.floor((secs % 3600) / 60);
+      const remSecs = secs % 60;
+      const mm = String(minutes).padStart(2, "0");
+      const ss = String(remSecs).padStart(2, "0");
+      return hours > 0 ? `${hours}h ${mm}m ${ss}s` : `${minutes}m ${ss}s`;
+    };
+
+    const updateCountdown = () => {
+      if (Number.isNaN(expiryMs)) return;
+      const remainingSeconds = Math.floor((expiryMs - Date.now()) / 1000);
+      const formatted = formatRemaining(remainingSeconds);
+
+      if (remainingTimeMeta) remainingTimeMeta.textContent = formatted;
+      if (remainingTimeCard) remainingTimeCard.textContent = formatted;
+
+      if (remainingSeconds <= 0) {
+        expiryBanner.className = "expiry-banner expiry-expired";
+        if (expiryTitle) {
+          expiryTitle.innerHTML =
+            '<span class="status-dot dot-red"></span> <strong>Password Expired</strong>';
+        }
+        if (expiryMessage) {
+          expiryMessage.textContent =
+            "Your password has expired after the 1-hour validity period. Please update your password to keep your account secure.";
+        }
+        if (expiryUpdateBtn) {
+          expiryUpdateBtn.className = "btn btn-danger";
+        }
+        if (notificationStatusPill && notificationStatusPill.textContent.trim() === "Not Needed") {
+          notificationStatusPill.className = "pill pill-medium";
+          notificationStatusPill.textContent = "Pending";
+        }
+        return false;
+      }
+
+      if (remainingSeconds <= warningSeconds) {
+        expiryBanner.className = "expiry-banner expiry-warning";
+        if (expiryTitle) {
+          expiryTitle.innerHTML = `<span class="status-dot dot-orange"></span> <strong>Password Expiry Warning (${formatted} remaining)</strong>`;
+        }
+        if (expiryMessage) {
+          expiryMessage.textContent = `Your password will expire soon (${formatted} remaining). Please update your password to keep your account secure.`;
+        }
+      } else {
+        expiryBanner.className = "expiry-banner expiry-normal";
+        if (expiryTitle) {
+          expiryTitle.innerHTML = `<span class="status-dot dot-green"></span> <strong>Password Status: Active (${formatted} remaining)</strong>`;
+        }
+        if (expiryMessage) {
+          expiryMessage.textContent = `Your password is active and valid for ${formatted}.`;
+        }
+      }
+      return true;
+    };
+
+    if (updateCountdown()) {
+      const timerId = window.setInterval(() => {
+        if (!updateCountdown()) {
+          window.clearInterval(timerId);
+        }
+      }, 1000);
+    }
   }
 });

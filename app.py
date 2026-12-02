@@ -17,19 +17,22 @@ from flask import (
     Flask,
     abort,
     flash,
+    jsonify,
     redirect,
     render_template,
     request,
     session,
     url_for,
 )
+from werkzeug.middleware.proxy_fix import ProxyFix
 from werkzeug.security import check_password_hash, generate_password_hash
 
 load_dotenv()
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-USERS_FILE = os.path.join(BASE_DIR, "users.json")
-HISTORY_FILE = os.path.join(BASE_DIR, "analysis_history.json")
+DATA_DIR = os.environ.get("DATA_DIR") or BASE_DIR
+USERS_FILE = os.path.join(DATA_DIR, "users.json")
+HISTORY_FILE = os.path.join(DATA_DIR, "analysis_history.json")
 
 PASSWORD_VALIDITY_HOURS = 1
 WARNING_THRESHOLD_MINUTES = 10
@@ -50,9 +53,21 @@ _scheduler = None
 
 def create_app(test_config=None):
     app = Flask(__name__, template_folder="template")
-    app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY") or secrets.token_hex(32)
+    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1, x_prefix=1)
+
+    secret_key = os.environ.get("SECRET_KEY", "").strip()
+    if not secret_key:
+        if os.environ.get("RENDER") == "true":
+            logger.warning("SECRET_KEY is not set; generating a temporary key for this process.")
+        secret_key = secrets.token_hex(32)
+
+    app.config["SECRET_KEY"] = secret_key
     app.config["SESSION_COOKIE_HTTPONLY"] = True
     app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+    app.config["SESSION_COOKIE_SECURE"] = (
+        os.environ.get("RENDER") == "true"
+        or os.environ.get("SESSION_COOKIE_SECURE", "").lower() == "true"
+    )
     app.config["USERS_FILE"] = USERS_FILE
     app.config["HISTORY_FILE"] = HISTORY_FILE
     app.config["ENABLE_SCHEDULER"] = True
@@ -97,6 +112,10 @@ def create_app(test_config=None):
             return view(*args, **kwargs)
 
         return wrapped
+
+    @app.route("/health")
+    def health():
+        return jsonify({"status": "ok"}), 200
 
     @app.route("/")
     def index():
@@ -153,6 +172,8 @@ def create_app(test_config=None):
                 "password_expiry_date": expiry.isoformat(),
                 "email_notified": False,
                 "email_notified_at": None,
+                "notification_status": "not_needed",
+                "notification_attempted_at": None,
             }
 
             with _file_lock:
@@ -345,6 +366,8 @@ def create_app(test_config=None):
                         u["password_expiry_date"] = new_expiry.isoformat()
                         u["email_notified"] = False
                         u["email_notified_at"] = None
+                        u["notification_status"] = "not_needed"
+                        u["notification_attempted_at"] = None
                         break
                 write_json(app.config["USERS_FILE"], users)
 
@@ -471,6 +494,23 @@ def compute_expiry_info(user, now=None):
             status = "normal"
             message = f"Your password is active and valid for {remaining_time_formatted}."
 
+    is_expired = status == "expired"
+    email_notified = bool(user.get("email_notified", False))
+    stored_notif_status = user.get("notification_status")
+
+    if not is_expired:
+        notification_status = "not_needed"
+        notification_status_label = "Not Needed"
+    elif email_notified:
+        notification_status = "sent"
+        notification_status_label = "Sent"
+    elif stored_notif_status == "failed":
+        notification_status = "failed"
+        notification_status_label = "Failed"
+    else:
+        notification_status = "pending"
+        notification_status_label = "Pending"
+
     return {
         "created_at_formatted": created_dt.strftime("%Y-%m-%d %H:%M UTC"),
         "expiry_date_formatted": expiry_dt.strftime("%Y-%m-%d %H:%M:%S UTC"),
@@ -481,9 +521,11 @@ def compute_expiry_info(user, now=None):
         "remaining_time_formatted": remaining_time_formatted,
         "warning_threshold_seconds": warning_threshold_seconds,
         "status": status,
-        "is_expired": status == "expired",
+        "is_expired": is_expired,
         "message": message,
-        "email_notified": bool(user.get("email_notified", False)),
+        "email_notified": email_notified,
+        "notification_status": notification_status,
+        "notification_status_label": notification_status_label,
     }
 
 
@@ -566,7 +608,7 @@ def format_report_for_view(record):
 
 def send_expiry_email(to_email):
     smtp_email = os.environ.get("SMTP_EMAIL", "").strip()
-    smtp_password = os.environ.get("SMTP_APP_PASSWORD", "").strip()
+    smtp_password = os.environ.get("SMTP_APP_PASSWORD", "").replace(" ", "").strip()
     smtp_host = os.environ.get("SMTP_HOST", "smtp.gmail.com").strip()
     smtp_port = int(os.environ.get("SMTP_PORT", "587"))
 
@@ -591,17 +633,41 @@ def send_expiry_email(to_email):
     )
 
     try:
-        with smtplib.SMTP(smtp_host, smtp_port, timeout=15) as server:
-            server.ehlo()
-            server.starttls()
-            server.ehlo()
-            server.login(smtp_email, smtp_password)
-            server.send_message(msg)
+        if smtp_port == 465:
+            with smtplib.SMTP_SSL(smtp_host, smtp_port, timeout=15) as server:
+                server.ehlo()
+                server.login(smtp_email, smtp_password)
+                server.send_message(msg)
+        else:
+            with smtplib.SMTP(smtp_host, smtp_port, timeout=15) as server:
+                server.ehlo()
+                server.starttls()
+                server.ehlo()
+                server.login(smtp_email, smtp_password)
+                server.send_message(msg)
         logger.info("Password expiry notification email sent to %s.", to_email)
         return True
     except Exception as exc:
         logger.error("Failed to send expiry email to %s: %s", to_email, type(exc).__name__)
         return False
+
+
+def _process_user_expiry_notification(user, now):
+    """Evaluate expiry for a user and send an email if expired and not yet sent."""
+    expiry_info = compute_expiry_info(user, now=now)
+    if not expiry_info["is_expired"] or user.get("email_notified", False):
+        return False, False
+
+    user["notification_attempted_at"] = now.isoformat()
+    if send_expiry_email(user["email"]):
+        user["email_notified"] = True
+        user["email_notified_at"] = now.isoformat()
+        user["notification_status"] = "sent"
+        return True, True
+
+    user["email_notified"] = False
+    user["notification_status"] = "failed"
+    return False, True
 
 
 def check_and_notify_user_if_expired(users_file, user_id):
@@ -611,14 +677,10 @@ def check_and_notify_user_if_expired(users_file, user_id):
         if not target:
             return False
 
-        expiry_info = compute_expiry_info(target)
-        if expiry_info["is_expired"] and not target.get("email_notified", False):
-            if send_expiry_email(target["email"]):
-                target["email_notified"] = True
-                target["email_notified_at"] = utc_now().isoformat()
-                write_json(users_file, users)
-                return True
-        return False
+        sent, changed = _process_user_expiry_notification(target, utc_now())
+        if changed:
+            write_json(users_file, users)
+        return sent
 
 
 def check_all_expired_users(users_file):
@@ -627,12 +689,9 @@ def check_all_expired_users(users_file):
         changed = False
         now = utc_now()
         for user in users:
-            expiry_info = compute_expiry_info(user, now=now)
-            if expiry_info["is_expired"] and not user.get("email_notified", False):
-                if send_expiry_email(user["email"]):
-                    user["email_notified"] = True
-                    user["email_notified_at"] = now.isoformat()
-                    changed = True
+            _, user_changed = _process_user_expiry_notification(user, now)
+            if user_changed:
+                changed = True
         if changed:
             write_json(users_file, users)
 

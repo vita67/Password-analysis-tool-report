@@ -5,7 +5,7 @@
 <section class="page-header">
   <div>
     <h1>Welcome, {{ user.username }}!</h1>
-    <p class="muted">Manage your password security, view analysis metrics, and monitor your 30-day expiry status.</p>
+    <p class="muted">Manage your password security, view analysis metrics, and monitor your 1-hour expiry status.</p>
   </div>
   <div class="header-actions">
     <a href="{{ url_for('analyze') }}" class="btn btn-primary">Analyze Password</a>
@@ -17,36 +17,47 @@
 </section>
 
 <!-- Password Expiry Notification Banner -->
-<section class="expiry-banner expiry-{{ expiry.status }}" role="alert">
+<section
+  id="expiryBanner"
+  class="expiry-banner expiry-{{ expiry.status }}"
+  role="alert"
+  data-expiry-iso="{{ expiry.expiry_iso }}"
+  data-warning-seconds="{{ expiry.warning_threshold_seconds }}"
+>
   <div class="expiry-banner-body">
-    <div class="expiry-title">
+    <div class="expiry-title" id="expiryTitle">
       {% if expiry.status == 'normal' %}
         <span class="status-dot dot-green"></span>
-        <strong>Password Status: Active ({{ expiry.remaining_days }} days remaining)</strong>
+        <strong>Password Status: Active (<span id="remainingTimeTitle">{{ expiry.remaining_time_formatted }}</span> remaining)</strong>
       {% elif expiry.status == 'warning' %}
         <span class="status-dot dot-orange"></span>
-        <strong>Password Expiry Warning ({{ expiry.remaining_days }} day(s) remaining)</strong>
+        <strong>Password Expiry Warning (<span id="remainingTimeTitle">{{ expiry.remaining_time_formatted }}</span> remaining)</strong>
       {% else %}
         <span class="status-dot dot-red"></span>
         <strong>Password Expired</strong>
       {% endif %}
     </div>
-    <p>{{ expiry.message }}</p>
+    <p id="expiryMessage">{{ expiry.message }}</p>
     <div class="expiry-meta">
-      <span><strong>Expiry Date:</strong> {{ expiry.expiry_date_formatted }}</span>
-      <span><strong>Remaining Days:</strong> {{ expiry.remaining_days }}</span>
+      <span><strong>Expiry Time:</strong> {{ expiry.expiry_date_formatted }}</span>
+      <span><strong>Remaining Time:</strong> <span id="remainingTimeMeta">{{ expiry.remaining_time_formatted }}</span></span>
       <span>
-        <strong>Email Notification:</strong>
-        {% if expiry.email_notified %}
-          <span class="pill pill-weak">Sent to {{ user.email }}</span>
+        <strong>Notification Status:</strong>
+        {% if expiry.notification_status == 'sent' %}
+          <span id="notificationStatusPill" class="pill pill-strong">Sent</span>
+          <span class="muted">({{ user.email }})</span>
+        {% elif expiry.notification_status == 'failed' %}
+          <span id="notificationStatusPill" class="pill pill-weak">Failed</span>
+        {% elif expiry.notification_status == 'pending' %}
+          <span id="notificationStatusPill" class="pill pill-medium">Pending</span>
         {% else %}
-          <span class="pill pill-neutral">Pending / Not Needed</span>
+          <span id="notificationStatusPill" class="pill pill-neutral">Not Needed</span>
         {% endif %}
       </span>
     </div>
   </div>
   <div class="expiry-banner-action">
-    <a href="{{ url_for('update_password') }}" class="btn {% if expiry.status == 'expired' %}btn-danger{% else %}btn-primary{% endif %}">
+    <a id="expiryUpdateBtn" href="{{ url_for('update_password') }}" class="btn {% if expiry.status == 'expired' %}btn-danger{% else %}btn-primary{% endif %}">
       Update Password
     </a>
   </div>
@@ -71,12 +82,12 @@
     <span class="stat-value">{{ stats.strong }}</span>
   </div>
   <div class="card stat-card">
-    <span class="stat-label">Expiry Date</span>
-    <span class="stat-value stat-date">{{ expiry.expiry_date_short }}</span>
+    <span class="stat-label">Expiry Time</span>
+    <span class="stat-value stat-date">{{ expiry.expiry_time_short }}</span>
   </div>
   <div class="card stat-card">
-    <span class="stat-label">Remaining Days</span>
-    <span class="stat-value">{{ expiry.remaining_days }}</span>
+    <span class="stat-label">Remaining Time</span>
+    <span class="stat-value stat-date" id="remainingTimeCard">{{ expiry.remaining_time_formatted }}</span>
   </div>
 </section>
 

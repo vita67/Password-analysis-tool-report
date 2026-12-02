@@ -1,18 +1,18 @@
 # Password Analysis Tool with Password Expiry Reminder and Automatic Email Notification
 
-A responsive Flask web application for analyzing password strength, generating personalized recommendations, tracking user-specific analysis history, monitoring a 30-day password expiry cycle, and sending automatic Gmail SMTP email notifications when a password expires.
+A responsive Flask web application for analyzing password strength, generating personalized recommendations, tracking user-specific analysis history, monitoring a 1-hour password expiry cycle, and sending automatic Gmail SMTP email notifications when a password expires.
 
 ## Features
 
 - **Home Page (`index.html`)**: Project introduction, purpose of password analysis, importance of strong passwords, feature overview, navigation bar, and Register/Login CTAs.
 - **User Authentication**: Registration and login with Werkzeug password hashing, Flask session management, CSRF protection, and duplicate username/email prevention.
-- **Personalized Dashboard**: Displays total, Weak, Medium, and Strong password counts, password expiry date, remaining days, email notification status, and quick actions.
+- **Personalized Dashboard**: Displays total, Weak, Medium, and Strong password counts, password expiry time, remaining time, email notification status, and quick actions.
 - **Password Strength Analyzer**: Evaluates 5 rules (8+ chars, uppercase, lowercase, numbers, special characters), scores out of 5, shows a dynamic strength meter and recommendations, and **never stores or logs** the analyzed password.
 - **Analysis Reports & History**: Dedicated report view and user-specific analysis history stored in `analysis_history.json`.
-- **30-Day Password Expiry Reminder**:
-  - Green banner when > 3 days remain.
-  - Yellow/orange warning banner when ≤ 3 days remain.
-  - Red expired banner with Update Password button when 30 days have passed.
+- **1-Hour Password Expiry Reminder**:
+  - Green banner when > 10 minutes remain.
+  - Yellow/orange warning banner when ≤ 10 minutes remain.
+  - Red expired banner with Update Password button when 1 hour has passed.
 - **Automatic Email Notification**: Background `APScheduler` job checks expired accounts periodically (plus checks on startup, login, and protected routes), sends one Gmail SMTP email per expiry cycle, records `email_notified` in `users.json`, and resets it when the user updates their password.
 
 ## Project Structure
@@ -91,20 +91,20 @@ Then open your browser at `http://127.0.0.1:5000`.
 python -m unittest discover -s tests -v
 ```
 
-### 2. Simulate 30-Day Expiry Without Waiting
+### 2. Simulate 1-Hour Expiry Without Waiting
 Register a user (e.g. `alice`) in the web app, then run:
 
-- **Simulate 3-day warning (2 days remaining):**
+- **Simulate 10-minute warning (5 minutes remaining):**
   ```bash
-  python simulate_expiry.py alice --days-ago 28
+  python simulate_expiry.py alice --minutes-ago 55
   ```
-- **Simulate expired password (31 days old) and trigger email check:**
+- **Simulate expired password (65 minutes old) and trigger email check:**
   ```bash
-  python simulate_expiry.py alice --days-ago 31 --check
+  python simulate_expiry.py alice --minutes-ago 65 --check
   ```
 
 Verify that:
 - The dashboard displays the yellow warning or red expired banner.
 - The registered email receives `"Password Expired – Password Analysis Tool"` (when SMTP is configured).
 - `email_notified` becomes `true` in `users.json` and duplicate emails are prevented.
-- Updating the password via `/update-password` resets the 30-day countdown and `email_notified` back to `false`.
+- Updating the password via `/update-password` resets the 1-hour countdown and `email_notified` back to `false`.

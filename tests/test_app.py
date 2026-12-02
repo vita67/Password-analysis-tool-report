@@ -6,10 +6,12 @@ from datetime import timedelta
 from unittest.mock import MagicMock, patch
 
 from app import (
-    PASSWORD_VALIDITY_DAYS,
+    PASSWORD_VALIDITY_HOURS,
     check_all_expired_users,
+    compute_expiry_info,
     create_app,
     evaluate_password,
+    parse_iso_datetime,
     read_json,
     utc_now,
     write_json,
@@ -191,6 +193,13 @@ class PasswordToolTestCase(unittest.TestCase):
         secret_pw = "MySuperSecret#99"
         resp = self.client.get("/analyze")
         token = self._extract_csrf(resp.data)
+        self.assertNotIn(b'id="requirementsList"', resp.data)
+        self.assertNotIn(b"Security Requirements", resp.data)
+        self.assertIn(b'id="strengthLabel"', resp.data)
+        self.assertIn(b'id="scoreLabel"', resp.data)
+        self.assertIn(b'id="strengthBar"', resp.data)
+        self.assertIn(b'id="recommendationsList"', resp.data)
+
         post_resp = self.client.post(
             "/analyze",
             data={"csrf_token": token, "password": secret_pw},
@@ -222,30 +231,43 @@ class PasswordToolTestCase(unittest.TestCase):
         self._register_user("alice", "alice@example.com", "StrongPass!1")
         self._login_user("alice", "StrongPass!1")
 
-        # 28 days ago -> 2 days remaining -> Warning banner
+        # Verify initial expiry is exactly 1 hour after creation
         users = read_json(self.users_file)
-        created_28 = utc_now() - timedelta(days=28)
-        users[0]["password_created_at"] = created_28.isoformat()
-        users[0]["password_expiry_date"] = (created_28 + timedelta(days=PASSWORD_VALIDITY_DAYS)).isoformat()
+        created_dt = parse_iso_datetime(users[0]["password_created_at"])
+        expiry_dt = parse_iso_datetime(users[0]["password_expiry_date"])
+        self.assertEqual(expiry_dt - created_dt, timedelta(hours=PASSWORD_VALIDITY_HOURS))
+
+        # 55 minutes ago -> 5 minutes remaining -> Warning banner
+        created_55 = utc_now() - timedelta(minutes=55)
+        users[0]["password_created_at"] = created_55.isoformat()
+        users[0]["password_expiry_date"] = (created_55 + timedelta(hours=PASSWORD_VALIDITY_HOURS)).isoformat()
         write_json(self.users_file, users)
 
         dash_warn = self.client.get("/dashboard")
         self.assertIn(b"expiry-warning", dash_warn.data)
-        self.assertIn(
-            b"Your password will expire soon. Please update your password to keep your account secure.",
-            dash_warn.data,
-        )
+        self.assertIn(b"Password Expiry Warning", dash_warn.data)
+        self.assertIn(b"Your password will expire soon", dash_warn.data)
 
-        # 31 days ago -> Expired banner
-        created_31 = utc_now() - timedelta(days=31)
-        users[0]["password_created_at"] = created_31.isoformat()
-        users[0]["password_expiry_date"] = (created_31 + timedelta(days=PASSWORD_VALIDITY_DAYS)).isoformat()
+        # Logout and login again -> expiry calculation still works accurately
+        self.client.get("/logout", follow_redirects=True)
+        dash_relogin_warn = self._login_user("alice", "StrongPass!1")
+        self.assertIn(b"expiry-warning", dash_relogin_warn.data)
+        self.assertIn(b"Password Expiry Warning", dash_relogin_warn.data)
+
+        # 61 minutes ago -> Expired banner
+        users = read_json(self.users_file)
+        created_61 = utc_now() - timedelta(minutes=61)
+        users[0]["password_created_at"] = created_61.isoformat()
+        users[0]["password_expiry_date"] = (created_61 + timedelta(hours=PASSWORD_VALIDITY_HOURS)).isoformat()
         write_json(self.users_file, users)
 
-        dash_exp = self.client.get("/dashboard")
+        # Logout and login again when expired -> displays "Password Expired"
+        self.client.get("/logout", follow_redirects=True)
+        dash_exp = self._login_user("alice", "StrongPass!1")
         self.assertIn(b"expiry-expired", dash_exp.data)
+        self.assertIn(b"Password Expired", dash_exp.data)
         self.assertIn(
-            b"Your password has been used for one month. Please update your password to keep your account secure.",
+            b"Your password has expired after the 1-hour validity period.",
             dash_exp.data,
         )
 
@@ -265,9 +287,9 @@ class PasswordToolTestCase(unittest.TestCase):
 
         self._register_user("alice", "alice@example.com", "StrongPass!1")
         users = read_json(self.users_file)
-        created_31 = utc_now() - timedelta(days=31)
-        users[0]["password_created_at"] = created_31.isoformat()
-        users[0]["password_expiry_date"] = (created_31 + timedelta(days=PASSWORD_VALIDITY_DAYS)).isoformat()
+        created_61 = utc_now() - timedelta(minutes=61)
+        users[0]["password_created_at"] = created_61.isoformat()
+        users[0]["password_expiry_date"] = (created_61 + timedelta(hours=PASSWORD_VALIDITY_HOURS)).isoformat()
         write_json(self.users_file, users)
 
         # First check sends 1 email
@@ -276,7 +298,7 @@ class PasswordToolTestCase(unittest.TestCase):
         sent_msg = mock_server.send_message.call_args[0][0]
         self.assertEqual(sent_msg["Subject"], "Password Expired – Password Analysis Tool")
         self.assertEqual(sent_msg["To"], "alice@example.com")
-        self.assertIn("30-day validity period", sent_msg.get_content())
+        self.assertIn("1-hour validity period", sent_msg.get_content())
 
         users = read_json(self.users_file)
         self.assertTrue(users[0]["email_notified"])
@@ -306,19 +328,160 @@ class PasswordToolTestCase(unittest.TestCase):
         users = read_json(self.users_file)
         self.assertFalse(users[0]["email_notified"])
         self.assertIsNone(users[0]["email_notified_at"])
+        updated_created = parse_iso_datetime(users[0]["password_created_at"])
+        updated_expiry = parse_iso_datetime(users[0]["password_expiry_date"])
+        self.assertEqual(updated_expiry - updated_created, timedelta(hours=PASSWORD_VALIDITY_HOURS))
 
     @patch.dict(os.environ, {"SMTP_EMAIL": "", "SMTP_APP_PASSWORD": ""})
     def test_missing_smtp_does_not_crash(self):
         self._register_user("alice", "alice@example.com", "StrongPass!1")
         users = read_json(self.users_file)
-        created_31 = utc_now() - timedelta(days=31)
-        users[0]["password_created_at"] = created_31.isoformat()
-        users[0]["password_expiry_date"] = (created_31 + timedelta(days=PASSWORD_VALIDITY_DAYS)).isoformat()
+        created_61 = utc_now() - timedelta(minutes=61)
+        users[0]["password_created_at"] = created_61.isoformat()
+        users[0]["password_expiry_date"] = (created_61 + timedelta(hours=PASSWORD_VALIDITY_HOURS)).isoformat()
         write_json(self.users_file, users)
 
         check_all_expired_users(self.users_file)
         users = read_json(self.users_file)
         self.assertFalse(users[0]["email_notified"])
+        self.assertEqual(users[0]["notification_status"], "failed")
+
+        # Dashboard should show Failed when delivery failed
+        self._login_user("alice", "StrongPass!1")
+        dash = self.client.get("/dashboard")
+        self.assertIn(b"Failed", dash.data)
+        self.assertNotIn(b"Pending / Not Needed", dash.data)
+
+    def test_notification_status_lifecycle(self):
+        self._register_user("alice", "alice@example.com", "StrongPass!1")
+        self._login_user("alice", "StrongPass!1")
+
+        # Active -> Not Needed
+        dash_active = self.client.get("/dashboard")
+        self.assertIn(b"Not Needed", dash_active.data)
+        self.assertNotIn(b">Pending<", dash_active.data)
+        self.assertNotIn(b">Sent<", dash_active.data)
+
+        # Warning (55 mins ago) -> Still Not Needed
+        users = read_json(self.users_file)
+        created_55 = utc_now() - timedelta(minutes=55)
+        users[0]["password_created_at"] = created_55.isoformat()
+        users[0]["password_expiry_date"] = (created_55 + timedelta(hours=PASSWORD_VALIDITY_HOURS)).isoformat()
+        write_json(self.users_file, users)
+        dash_warn = self.client.get("/dashboard")
+        self.assertIn(b"Not Needed", dash_warn.data)
+
+        # Expired before check -> Pending
+        created_61 = utc_now() - timedelta(minutes=61)
+        users[0]["password_created_at"] = created_61.isoformat()
+        users[0]["password_expiry_date"] = (created_61 + timedelta(hours=PASSWORD_VALIDITY_HOURS)).isoformat()
+        write_json(self.users_file, users)
+        expiry_pending = compute_expiry_info(users[0])
+        self.assertEqual(expiry_pending["notification_status"], "pending")
+        self.assertEqual(expiry_pending["notification_status_label"], "Pending")
+
+        # After successful send -> Sent on dashboard
+        with patch.dict(
+            os.environ,
+            {
+                "SMTP_EMAIL": "sender@gmail.com",
+                "SMTP_APP_PASSWORD": "test-app-password",
+                "SMTP_HOST": "smtp.gmail.com",
+                "SMTP_PORT": "587",
+            },
+        ), patch("app.smtplib.SMTP") as mock_smtp:
+            mock_smtp.return_value.__enter__.return_value = MagicMock()
+            dash_sent = self.client.get("/dashboard")
+            self.assertIn(b">Sent<", dash_sent.data)
+            self.assertIn(b"alice@example.com", dash_sent.data)
+
+    def test_health_endpoint_and_no_secret_leak(self):
+        health = self.client.get("/health")
+        self.assertEqual(health.status_code, 200)
+        self.assertEqual(health.get_json(), {"status": "ok"})
+
+        with patch.dict(
+            os.environ,
+            {
+                "SMTP_EMAIL": "hidden-sender@gmail.com",
+                "SMTP_APP_PASSWORD": "super-secret-app-password",
+            },
+        ):
+            for route in ["/", "/register", "/login"]:
+                resp = self.client.get(route)
+                self.assertEqual(resp.status_code, 200)
+                self.assertNotIn(b"hidden-sender@gmail.com", resp.data)
+                self.assertNotIn(b"super-secret-app-password", resp.data)
+
+    @patch.dict(
+        os.environ,
+        {
+            "SMTP_EMAIL": "app-sender@gmail.com",
+            "SMTP_APP_PASSWORD": "abcd efgh ijkl mnop",
+            "SMTP_HOST": "smtp.gmail.com",
+            "SMTP_PORT": "587",
+        },
+    )
+    @patch("app.smtplib.SMTP")
+    def test_multi_user_expiry_notifications_isolated(self, mock_smtp):
+        mock_server = MagicMock()
+        mock_smtp.return_value.__enter__.return_value = mock_server
+
+        self._register_user("alice", "alice@example.com", "StrongPass!1")
+        self._register_user("bob", "bob@example.com", "StrongPass!2")
+        self._register_user("carol", "carol@example.com", "StrongPass!3")
+
+        users = read_json(self.users_file)
+        expired_created = utc_now() - timedelta(minutes=65)
+        for u in users:
+            if u["username"] in ("alice", "bob"):
+                u["password_created_at"] = expired_created.isoformat()
+                u["password_expiry_date"] = (
+                    expired_created + timedelta(hours=PASSWORD_VALIDITY_HOURS)
+                ).isoformat()
+        write_json(self.users_file, users)
+
+        check_all_expired_users(self.users_file)
+        self.assertEqual(mock_server.send_message.call_count, 2)
+        mock_server.login.assert_called_with("app-sender@gmail.com", "abcdefghijklmnop")
+
+        recipients = [call.args[0]["To"] for call in mock_server.send_message.call_args_list]
+        self.assertCountEqual(recipients, ["alice@example.com", "bob@example.com"])
+
+        users = read_json(self.users_file)
+        by_name = {u["username"]: u for u in users}
+        self.assertTrue(by_name["alice"]["email_notified"])
+        self.assertEqual(by_name["alice"]["notification_status"], "sent")
+        self.assertTrue(by_name["bob"]["email_notified"])
+        self.assertEqual(by_name["bob"]["notification_status"], "sent")
+        self.assertFalse(by_name["carol"]["email_notified"])
+        self.assertEqual(by_name["carol"]["notification_status"], "not_needed")
+
+        # Subsequent check sends no duplicates
+        check_all_expired_users(self.users_file)
+        self.assertEqual(mock_server.send_message.call_count, 2)
+
+        # Updating alice's password resets only alice, not bob
+        self._login_user("alice", "StrongPass!1")
+        up_get = self.client.get("/update-password")
+        token = self._extract_csrf(up_get.data)
+        self.client.post(
+            "/update-password",
+            data={
+                "csrf_token": token,
+                "current_password": "StrongPass!1",
+                "new_password": "NewStrongPass!9",
+                "confirm_password": "NewStrongPass!9",
+            },
+            follow_redirects=True,
+        )
+
+        users = read_json(self.users_file)
+        by_name = {u["username"]: u for u in users}
+        self.assertFalse(by_name["alice"]["email_notified"])
+        self.assertEqual(by_name["alice"]["notification_status"], "not_needed")
+        self.assertTrue(by_name["bob"]["email_notified"])
+        self.assertEqual(by_name["bob"]["notification_status"], "sent")
 
 
 if __name__ == "__main__":

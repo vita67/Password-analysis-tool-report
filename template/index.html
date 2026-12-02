@@ -4,11 +4,11 @@
 {% block content %}
 <section class="hero">
   <div class="hero-content">
-    <span class="badge">30-Day Expiry Reminder &amp; Auto Email Alerts</span>
+    <span class="badge">1-Hour Expiry Reminder &amp; Auto Email Alerts</span>
     <h1>Password Analysis Tool with Expiry Reminder &amp; Email Notification</h1>
     <p class="hero-subtitle">
       Evaluate password strength in real time, receive personalized security recommendations,
-      track your analysis history, and get automatic 30-day password expiry reminders with email alerts.
+      track your analysis history, and get automatic 1-hour password expiry reminders with email alerts.
     </p>
     <div class="hero-actions">
       {% if session.get('user_id') %}
@@ -33,7 +33,7 @@
         <li class="passed">&#10003; Minimum 8 characters</li>
         <li class="passed">&#10003; Uppercase &amp; lowercase letters</li>
         <li class="passed">&#10003; Numbers &amp; special characters</li>
-        <li class="passed">&#10003; 30-day expiry tracking active</li>
+        <li class="passed">&#10003; 1-hour expiry tracking active</li>
       </ul>
     </div>
   </div>
@@ -57,7 +57,7 @@
       <h3>&#9200; Why Strong &amp; Rotated Passwords Matter</h3>
       <p>
         Combining length, uppercase and lowercase letters, digits, and special characters dramatically increases
-        resistance against brute-force and dictionary attacks. Pairing strong passwords with a 30-day expiry
+        resistance against brute-force and dictionary attacks. Pairing strong passwords with a 1-hour expiry
         reminder and automatic email notification ensures your credentials stay fresh and protected.
       </p>
     </article>
@@ -87,8 +87,8 @@
     </div>
     <div class="card feature-card">
       <div class="feature-icon">&#128197;</div>
-      <h3>30-Day Expiry Reminder</h3>
-      <p>Tracks password age with green normal status, 3-day yellow warning, and red expired alert banners.</p>
+      <h3>1-Hour Expiry Reminder</h3>
+      <p>Tracks password age with green normal status, 10-minute yellow warning, and red expired alert banners.</p>
     </div>
     <div class="card feature-card">
       <div class="feature-icon">&#9993;</div>
