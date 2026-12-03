@@ -107,7 +107,6 @@ def create_app(test_config=None):
                 flash("Session expired. Please log in again.", "warning")
                 return redirect(url_for("login"))
 
-            # Automatically check expiry whenever a protected page is accessed
             check_and_notify_user_if_expired(app.config["USERS_FILE"], user["user_id"])
             return view(*args, **kwargs)
 
@@ -133,36 +132,49 @@ def create_app(test_config=None):
             confirm_password = request.form.get("confirm_password") or ""
 
             errors = []
+
             if not username or not USERNAME_REGEX.match(username):
                 errors.append(
                     "Username must be 3–30 characters and contain only letters, numbers, '.', '-', or '_'."
                 )
+
             if not email or not EMAIL_REGEX.match(email):
                 errors.append("Please enter a valid email address.")
+
             pw_evaluation = evaluate_password(password)
+
             if pw_evaluation["score"] < 5:
                 errors.append(
                     "Password must meet all 5 security requirements ("
                     + ", ".join(pw_evaluation["missing_requirements"])
                     + ")."
                 )
+
             if password != confirm_password:
                 errors.append("Password and confirm password do not match.")
 
             if not errors:
                 users = read_json(app.config["USERS_FILE"])
+
                 if any(u["username"].lower() == username.lower() for u in users):
                     errors.append("This username is already registered.")
+
                 if any(u["email"].lower() == email for u in users):
                     errors.append("This email address is already registered.")
 
             if errors:
                 for err in errors:
                     flash(err, "danger")
-                return render_template("register.html", username=username, email=email), 400
+
+                return render_template(
+                    "register.html",
+                    username=username,
+                    email=email,
+                ), 400
 
             now = utc_now()
             expiry = now + timedelta(hours=PASSWORD_VALIDITY_HOURS)
+
             new_user = {
                 "user_id": str(uuid.uuid4()),
                 "username": username,
@@ -180,6 +192,9 @@ def create_app(test_config=None):
                 users = read_json(app.config["USERS_FILE"])
                 users.append(new_user)
                 write_json(app.config["USERS_FILE"], users)
+
+            # Send welcome email after successful registration
+            send_registration_email(email, username)
 
             flash("Registration successful! Please log in to continue.", "success")
             return redirect(url_for("login"))
@@ -200,7 +215,10 @@ def create_app(test_config=None):
                 return render_template("login.html", username=username), 400
 
             users = read_json(app.config["USERS_FILE"])
-            user = next((u for u in users if u["username"].lower() == username.lower()), None)
+            user = next(
+                (u for u in users if u["username"].lower() == username.lower()),
+                None,
+            )
 
             if not user or not check_password_hash(user["password_hash"], password):
                 flash("Invalid username or password.", "danger")
@@ -209,8 +227,10 @@ def create_app(test_config=None):
             session["user_id"] = user["user_id"]
             session["username"] = user["username"]
 
-            # Check password expiry status on login
-            check_and_notify_user_if_expired(app.config["USERS_FILE"], user["user_id"])
+            check_and_notify_user_if_expired(
+                app.config["USERS_FILE"],
+                user["user_id"],
+            )
 
             flash(f"Welcome back, {user['username']}!", "success")
             return redirect(url_for("dashboard"))
@@ -230,7 +250,10 @@ def create_app(test_config=None):
         expiry_info = compute_expiry_info(user)
 
         history = read_json(app.config["HISTORY_FILE"])
-        user_history = [h for h in history if h.get("user_id") == user["user_id"]]
+        user_history = [
+            h for h in history
+            if h.get("user_id") == user["user_id"]
+        ]
 
         stats = {
             "total": len(user_history),
@@ -240,7 +263,9 @@ def create_app(test_config=None):
         }
 
         recent_history = sorted(
-            user_history, key=lambda item: item.get("created_at", ""), reverse=True
+            user_history,
+            key=lambda item: item.get("created_at", ""),
+            reverse=True,
         )[:5]
 
         return render_template(
@@ -259,12 +284,13 @@ def create_app(test_config=None):
 
         if request.method == "POST":
             password = request.form.get("password") or ""
+
             if not password:
                 flash("Please enter a password to analyze.", "warning")
                 return render_template("analyze.html", expiry=expiry_info), 400
 
-            # Evaluate without storing or logging the actual password
             result = evaluate_password(password)
+
             analysis_record = {
                 "analysis_id": str(uuid.uuid4()),
                 "user_id": user["user_id"],
@@ -281,7 +307,12 @@ def create_app(test_config=None):
                 history.append(analysis_record)
                 write_json(app.config["HISTORY_FILE"], history)
 
-            return redirect(url_for("report_detail", analysis_id=analysis_record["analysis_id"]))
+            return redirect(
+                url_for(
+                    "report_detail",
+                    analysis_id=analysis_record["analysis_id"],
+                )
+            )
 
         return render_template("analyze.html", expiry=expiry_info)
 
@@ -290,42 +321,67 @@ def create_app(test_config=None):
     def report_latest():
         user_id = session["user_id"]
         history = read_json(app.config["HISTORY_FILE"])
-        user_history = [h for h in history if h.get("user_id") == user_id]
+
+        user_history = [
+            h for h in history
+            if h.get("user_id") == user_id
+        ]
+
         if not user_history:
             flash("No analysis reports found yet. Analyze a password first.", "info")
             return redirect(url_for("analyze"))
 
-        latest = max(user_history, key=lambda item: item.get("created_at", ""))
-        return render_template("report.html", report=format_report_for_view(latest))
+        latest = max(
+            user_history,
+            key=lambda item: item.get("created_at", ""),
+        )
+
+        return render_template(
+            "report.html",
+            report=format_report_for_view(latest),
+        )
 
     @app.route("/report/<analysis_id>")
     @login_required
     def report_detail(analysis_id):
         user_id = session["user_id"]
         history = read_json(app.config["HISTORY_FILE"])
+
         record = next(
             (
-                h
-                for h in history
-                if h.get("analysis_id") == analysis_id and h.get("user_id") == user_id
+                h for h in history
+                if h.get("analysis_id") == analysis_id
+                and h.get("user_id") == user_id
             ),
             None,
         )
+
         if not record:
             flash("Analysis report not found.", "warning")
             return redirect(url_for("history"))
 
-        return render_template("report.html", report=format_report_for_view(record))
+        return render_template(
+            "report.html",
+            report=format_report_for_view(record),
+        )
 
     @app.route("/history")
     @login_required
     def history():
         user_id = session["user_id"]
         all_history = read_json(app.config["HISTORY_FILE"])
+
         user_history = [
-            format_report_for_view(h) for h in all_history if h.get("user_id") == user_id
+            format_report_for_view(h)
+            for h in all_history
+            if h.get("user_id") == user_id
         ]
-        user_history.sort(key=lambda item: item.get("created_at", ""), reverse=True)
+
+        user_history.sort(
+            key=lambda item: item.get("created_at", ""),
+            reverse=True,
+        )
+
         return render_template("history.html", records=user_history)
 
     @app.route("/update-password", methods=["GET", "POST"])
@@ -340,25 +396,34 @@ def create_app(test_config=None):
             confirm_password = request.form.get("confirm_password") or ""
 
             errors = []
+
             if not check_password_hash(user["password_hash"], current_password):
                 errors.append("Current password is incorrect.")
+
             if len(new_password) < 8:
                 errors.append("New password must be at least 8 characters long.")
+
             if new_password != confirm_password:
                 errors.append("New password and confirm password do not match.")
+
             if current_password and new_password == current_password:
                 errors.append("New password must be different from your current password.")
 
             if errors:
                 for err in errors:
                     flash(err, "danger")
-                return render_template("update_password.html", expiry=expiry_info), 400
+
+                return render_template(
+                    "update_password.html",
+                    expiry=expiry_info,
+                ), 400
 
             now = utc_now()
             new_expiry = now + timedelta(hours=PASSWORD_VALIDITY_HOURS)
 
             with _file_lock:
                 users = read_json(app.config["USERS_FILE"])
+
                 for u in users:
                     if u["user_id"] == user["user_id"]:
                         u["password_hash"] = generate_password_hash(new_password)
@@ -369,19 +434,21 @@ def create_app(test_config=None):
                         u["notification_status"] = "not_needed"
                         u["notification_attempted_at"] = None
                         break
+
                 write_json(app.config["USERS_FILE"], users)
 
             flash(
                 "Password updated successfully! Your 1-hour validity period and email notification status have been reset.",
                 "success",
             )
+
             return redirect(url_for("dashboard"))
 
         return render_template("update_password.html", expiry=expiry_info)
 
-    # Run initial expiry check on startup
     if not app.config.get("TESTING"):
         check_all_expired_users(app.config["USERS_FILE"])
+
         if app.config.get("ENABLE_SCHEDULER"):
             start_expiry_scheduler(app.config["USERS_FILE"])
 
@@ -394,9 +461,11 @@ def utc_now():
 
 def get_csrf_token():
     token = session.get("_csrf_token")
+
     if not token:
         token = secrets.token_hex(32)
         session["_csrf_token"] = token
+
     return token
 
 
@@ -408,8 +477,10 @@ def ensure_json_file(path):
             try:
                 with open(path, "r", encoding="utf-8") as f:
                     content = f.read().strip()
+
                 if not content:
                     write_json(path, [])
+
             except OSError:
                 write_json(path, [])
 
@@ -417,12 +488,19 @@ def ensure_json_file(path):
 def read_json(path):
     with _file_lock:
         ensure_json_file(path)
+
         try:
             with open(path, "r", encoding="utf-8") as f:
                 data = json.load(f)
+
             return data if isinstance(data, list) else []
+
         except (json.JSONDecodeError, OSError) as exc:
-            logger.error("Failed to read JSON file %s: %s", os.path.basename(path), exc)
+            logger.error(
+                "Failed to read JSON file %s: %s",
+                os.path.basename(path),
+                exc,
+            )
             return []
 
 
@@ -430,11 +508,19 @@ def write_json(path, data):
     with _file_lock:
         directory = os.path.dirname(os.path.abspath(path))
         os.makedirs(directory, exist_ok=True)
-        fd, tmp_path = tempfile.mkstemp(prefix=".tmp_", suffix=".json", dir=directory)
+
+        fd, tmp_path = tempfile.mkstemp(
+            prefix=".tmp_",
+            suffix=".json",
+            dir=directory,
+        )
+
         try:
             with os.fdopen(fd, "w", encoding="utf-8") as f:
                 json.dump(data, f, indent=2)
+
             os.replace(tmp_path, path)
+
         except Exception:
             if os.path.exists(tmp_path):
                 os.remove(tmp_path)
@@ -443,13 +529,19 @@ def write_json(path, data):
 
 def get_user_by_id(users_file, user_id):
     users = read_json(users_file)
-    return next((u for u in users if u.get("user_id") == user_id), None)
+
+    return next(
+        (u for u in users if u.get("user_id") == user_id),
+        None,
+    )
 
 
 def parse_iso_datetime(value):
     dt = datetime.fromisoformat(value)
+
     if dt.tzinfo is None:
         dt = dt.replace(tzinfo=timezone.utc)
+
     return dt
 
 
@@ -457,8 +549,10 @@ def format_remaining_time(total_seconds):
     seconds = max(0, int(total_seconds))
     hours, remainder = divmod(seconds, 3600)
     minutes, secs = divmod(remainder, 60)
+
     if hours > 0:
         return f"{hours}h {minutes:02d}m {secs:02d}s"
+
     return f"{minutes}m {secs:02d}s"
 
 
@@ -476,23 +570,30 @@ def compute_expiry_info(user, now=None):
         remaining_minutes = 0
         remaining_time_formatted = "0m 00s"
         status = "expired"
+
         message = (
             "Your password has expired after the 1-hour validity period. "
             "Please update your password to keep your account secure."
         )
+
     else:
         remaining_seconds = int(total_seconds)
         remaining_minutes = (remaining_seconds + 59) // 60
         remaining_time_formatted = format_remaining_time(remaining_seconds)
+
         if total_seconds <= warning_threshold_seconds:
             status = "warning"
+
             message = (
                 f"Your password will expire soon ({remaining_time_formatted} remaining). "
                 "Please update your password to keep your account secure."
             )
+
         else:
             status = "normal"
-            message = f"Your password is active and valid for {remaining_time_formatted}."
+            message = (
+                f"Your password is active and valid for {remaining_time_formatted}."
+            )
 
     is_expired = status == "expired"
     email_notified = bool(user.get("email_notified", False))
@@ -501,12 +602,15 @@ def compute_expiry_info(user, now=None):
     if not is_expired:
         notification_status = "not_needed"
         notification_status_label = "Not Needed"
+
     elif email_notified:
         notification_status = "sent"
         notification_status_label = "Sent"
+
     elif stored_notif_status == "failed":
         notification_status = "failed"
         notification_status_label = "Failed"
+
     else:
         notification_status = "pending"
         notification_status_label = "Pending"
@@ -564,6 +668,7 @@ def evaluate_password(password):
     ]
 
     score = sum(1 for c in checks if c["passed"])
+
     if score <= 2:
         strength = "Weak"
     elif score <= 4:
@@ -576,7 +681,9 @@ def evaluate_password(password):
     recommendations = [c["recommendation"] for c in checks if not c["passed"]]
 
     if not recommendations:
-        recommendations = ["Great job! Your password meets all 5 security requirements."]
+        recommendations = [
+            "Great job! Your password meets all 5 security requirements."
+        ]
 
     return {
         "score": score,
@@ -589,8 +696,12 @@ def evaluate_password(password):
 
 def format_report_for_view(record):
     created_raw = record.get("created_at", "")
+
     try:
-        created_fmt = parse_iso_datetime(created_raw).strftime("%Y-%m-%d %H:%M:%S UTC")
+        created_fmt = parse_iso_datetime(created_raw).strftime(
+            "%Y-%m-%d %H:%M:%S UTC"
+        )
+
     except ValueError:
         created_fmt = created_raw
 
@@ -623,6 +734,7 @@ def send_expiry_email(to_email):
     msg["Subject"] = "Password Expired – Password Analysis Tool"
     msg["From"] = smtp_email
     msg["To"] = to_email
+
     msg.set_content(
         "Dear User,\n\n"
         "Your account password has reached its 1-hour validity period.\n\n"
@@ -634,31 +746,102 @@ def send_expiry_email(to_email):
 
     try:
         if smtp_port == 465:
-            with smtplib.SMTP_SSL(smtp_host, smtp_port, timeout=15) as server:
+            with smtplib.SMTP_SSL(
+                smtp_host,
+                smtp_port,
+                timeout=15,
+            ) as server:
                 server.ehlo()
                 server.login(smtp_email, smtp_password)
                 server.send_message(msg)
+
         else:
-            with smtplib.SMTP(smtp_host, smtp_port, timeout=15) as server:
+            with smtplib.SMTP(
+                smtp_host,
+                smtp_port,
+                timeout=15,
+            ) as server:
                 server.ehlo()
                 server.starttls()
                 server.ehlo()
                 server.login(smtp_email, smtp_password)
                 server.send_message(msg)
+
         logger.info("Password expiry notification email sent to %s.", to_email)
         return True
+
     except Exception as exc:
-        logger.error("Failed to send expiry email to %s: %s", to_email, type(exc).__name__)
+        logger.error(
+            "Failed to send expiry email to %s: %s",
+            to_email,
+            type(exc).__name__,
+        )
+        return False
+
+
+def send_registration_email(to_email, username):
+    smtp_email = os.environ.get("SMTP_EMAIL", "").strip()
+    smtp_password = os.environ.get("SMTP_APP_PASSWORD", "").replace(" ", "").strip()
+    smtp_host = os.environ.get("SMTP_HOST", "smtp.gmail.com").strip()
+    smtp_port = int(os.environ.get("SMTP_PORT", "587"))
+
+    if not smtp_email or not smtp_password:
+        logger.warning("SMTP configuration missing. Registration email skipped.")
+        return False
+
+    msg = EmailMessage()
+    msg["Subject"] = "Welcome to Password Analysis Tool"
+    msg["From"] = smtp_email
+    msg["To"] = to_email
+
+    msg.set_content(
+        f"Hello {username},\n\n"
+        "Your registration was successful!\n"
+        "Welcome to Password Analysis Tool.\n\n"
+        "Thank you,\nPassword Analysis Tool Team."
+    )
+
+    try:
+        if smtp_port == 465:
+            with smtplib.SMTP_SSL(
+                smtp_host,
+                smtp_port,
+                timeout=15,
+            ) as server:
+                server.login(smtp_email, smtp_password)
+                server.send_message(msg)
+
+        else:
+            with smtplib.SMTP(
+                smtp_host,
+                smtp_port,
+                timeout=15,
+            ) as server:
+                server.starttls()
+                server.login(smtp_email, smtp_password)
+                server.send_message(msg)
+
+        logger.info("Registration email sent to %s", to_email)
+        return True
+
+    except Exception as exc:
+        logger.error(
+            "Registration email failed: %s",
+            type(exc).__name__,
+        )
         return False
 
 
 def _process_user_expiry_notification(user, now):
     """Evaluate expiry for a user and send an email if expired and not yet sent."""
+
     expiry_info = compute_expiry_info(user, now=now)
+
     if not expiry_info["is_expired"] or user.get("email_notified", False):
         return False, False
 
     user["notification_attempted_at"] = now.isoformat()
+
     if send_expiry_email(user["email"]):
         user["email_notified"] = True
         user["email_notified_at"] = now.isoformat()
@@ -667,19 +850,30 @@ def _process_user_expiry_notification(user, now):
 
     user["email_notified"] = False
     user["notification_status"] = "failed"
+
     return False, True
 
 
 def check_and_notify_user_if_expired(users_file, user_id):
     with _file_lock:
         users = read_json(users_file)
-        target = next((u for u in users if u.get("user_id") == user_id), None)
+
+        target = next(
+            (u for u in users if u.get("user_id") == user_id),
+            None,
+        )
+
         if not target:
             return False
 
-        sent, changed = _process_user_expiry_notification(target, utc_now())
+        sent, changed = _process_user_expiry_notification(
+            target,
+            utc_now(),
+        )
+
         if changed:
             write_json(users_file, users)
+
         return sent
 
 
@@ -688,25 +882,35 @@ def check_all_expired_users(users_file):
         users = read_json(users_file)
         changed = False
         now = utc_now()
+
         for user in users:
             _, user_changed = _process_user_expiry_notification(user, now)
+
             if user_changed:
                 changed = True
+
         if changed:
             write_json(users_file, users)
 
 
 def start_expiry_scheduler(users_file):
     global _scheduler
-    # Avoid duplicate scheduler in Werkzeug debug reloader parent process
-    if os.environ.get("FLASK_DEBUG") == "1" and os.environ.get("WERKZEUG_RUN_MAIN") != "true":
+
+    if (
+        os.environ.get("FLASK_DEBUG") == "1"
+        and os.environ.get("WERKZEUG_RUN_MAIN") != "true"
+    ):
         return
 
     if _scheduler is not None and _scheduler.running:
         return
 
-    interval_minutes = int(os.environ.get("EXPIRY_CHECK_INTERVAL_MINUTES", "1"))
+    interval_minutes = int(
+        os.environ.get("EXPIRY_CHECK_INTERVAL_MINUTES", "1")
+    )
+
     _scheduler = BackgroundScheduler(daemon=True)
+
     _scheduler.add_job(
         func=lambda: check_all_expired_users(users_file),
         trigger="interval",
@@ -714,8 +918,13 @@ def start_expiry_scheduler(users_file):
         id="password_expiry_check",
         replace_existing=True,
     )
+
     _scheduler.start()
-    logger.info("Background password expiry scheduler started (interval: %d min).", interval_minutes)
+
+    logger.info(
+        "Background password expiry scheduler started (interval: %d min).",
+        interval_minutes,
+    )
 
 
 app = create_app()
