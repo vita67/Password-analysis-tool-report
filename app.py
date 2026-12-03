@@ -1,3 +1,4 @@
+import smtplib
 import json
 import logging
 import os
@@ -8,7 +9,8 @@ import tempfile
 import threading
 import uuid
 from datetime import datetime, timedelta, timezone
-from email.message import EmailMessage
+import urllib.error
+import urllib.request
 from functools import wraps
 
 from apscheduler.schedulers.background import BackgroundScheduler
@@ -779,57 +781,99 @@ def send_expiry_email(to_email):
         return False
 
 
-def send_registration_email(to_email, username):
-    smtp_email = os.environ.get("SMTP_EMAIL", "").strip()
-    smtp_password = os.environ.get("SMTP_APP_PASSWORD", "").replace(" ", "").strip()
-    smtp_host = os.environ.get("SMTP_HOST", "smtp.gmail.com").strip()
-    smtp_port = int(os.environ.get("SMTP_PORT", "587"))
+def send_brevo_email(to_email, subject, message):
+    api_key = os.environ.get("BREVO_API_KEY", "").strip()
+    sender_email = os.environ.get("BREVO_SENDER_EMAIL", "").strip()
+    sender_name = os.environ.get(
+        "BREVO_SENDER_NAME",
+        "Password Analysis Tool"
+    ).strip()
 
-    if not smtp_email or not smtp_password:
-        logger.warning("SMTP configuration missing. Registration email skipped.")
+    if not api_key or not sender_email:
+        logger.error("Brevo API configuration is missing.")
         return False
 
-    msg = EmailMessage()
-    msg["Subject"] = "Welcome to Password Analysis Tool"
-    msg["From"] = smtp_email
-    msg["To"] = to_email
+    payload = {
+        "sender": {
+            "name": sender_name,
+            "email": sender_email
+        },
+        "to": [
+            {
+                "email": to_email
+            }
+        ],
+        "subject": subject,
+        "textContent": message
+    }
 
-    msg.set_content(
-        f"Hello {username},\n\n"
-        "Your registration was successful!\n"
-        "Welcome to Password Analysis Tool.\n\n"
-        "Thank you,\nPassword Analysis Tool Team."
+    data = json.dumps(payload).encode("utf-8")
+
+    req = urllib.request.Request(
+        "https://api.brevo.com/v3/smtp/email",
+        data=data,
+        headers={
+            "api-key": api_key,
+            "Content-Type": "application/json",
+            "accept": "application/json"
+        },
+        method="POST"
     )
 
     try:
-        if smtp_port == 465:
-            with smtplib.SMTP_SSL(
-                smtp_host,
-                smtp_port,
-                timeout=15,
-            ) as server:
-                server.login(smtp_email, smtp_password)
-                server.send_message(msg)
+        with urllib.request.urlopen(req, timeout=20) as response:
+            logger.info(
+                "Brevo email sent successfully. HTTP status: %s",
+                response.status
+            )
+            return True
 
-        else:
-            with smtplib.SMTP(
-                smtp_host,
-                smtp_port,
-                timeout=15,
-            ) as server:
-                server.starttls()
-                server.login(smtp_email, smtp_password)
-                server.send_message(msg)
-
-        logger.info("Registration email sent to %s", to_email)
-        return True
+    except urllib.error.HTTPError as exc:
+        logger.error(
+            "Brevo email failed. HTTP status: %s",
+            exc.code
+        )
+        return False
 
     except Exception as exc:
         logger.error(
-            "Registration email failed: %s",
-            type(exc).__name__,
+            "Brevo email failed: %s",
+            type(exc).__name__
         )
         return False
+
+
+def send_expiry_email(to_email):
+    message = (
+        "Dear User,\n\n"
+        "Your account password has reached its 1-hour validity period.\n\n"
+        "For better account security, please update your password as soon as possible.\n\n"
+        "Log in to the Password Analysis Tool and use the Update Password option.\n\n"
+        "Thank you,\n"
+        "Password Analysis Tool Team."
+    )
+
+    return send_brevo_email(
+        to_email,
+        "Password Expired – Password Analysis Tool",
+        message
+    )
+
+
+def send_registration_email(to_email, username):
+    message = (
+        f"Hello {username},\n\n"
+        "Your registration was successful!\n"
+        "Welcome to Password Analysis Tool.\n\n"
+        "Thank you,\n"
+        "Password Analysis Tool Team."
+    )
+
+    return send_brevo_email(
+        to_email,
+        "Welcome to Password Analysis Tool",
+        message
+    )
 
 
 def _process_user_expiry_notification(user, now):
