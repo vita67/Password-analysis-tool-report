@@ -39,14 +39,19 @@ HISTORY_FILE = os.path.join(DATA_DIR, "analysis_history.json")
 PASSWORD_VALIDITY_HOURS = 1
 WARNING_THRESHOLD_MINUTES = 10
 
-EMAIL_REGEX = re.compile(r"^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$")
+EMAIL_REGEX = re.compile(
+    r"^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$"
+)
 USERNAME_REGEX = re.compile(r"^[A-Za-z0-9_.-]{3,30}$")
-SPECIAL_CHAR_REGEX = re.compile(r"[!@#$%^&*()_+\-=\[\]{}|;:'\",.<>?/`~\\]")
+SPECIAL_CHAR_REGEX = re.compile(
+    r"[!@#$%^&*()_+\-=\[\]{}|;:'\",.<>?/`~\\]"
+)
 
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s [%(levelname)s] %(message)s",
 )
+
 logger = logging.getLogger(__name__)
 
 _file_lock = threading.RLock()
@@ -55,6 +60,7 @@ _scheduler = None
 
 def create_app(test_config=None):
     app = Flask(__name__, template_folder="template")
+
     app.wsgi_app = ProxyFix(
         app.wsgi_app,
         x_for=1,
@@ -68,7 +74,7 @@ def create_app(test_config=None):
     if not secret_key:
         if os.environ.get("RENDER") == "true":
             logger.warning(
-                "SECRET_KEY is not set; generating a temporary key for this process."
+                "SECRET_KEY is not set; generating a temporary key."
             )
         secret_key = secrets.token_hex(32)
 
@@ -79,6 +85,7 @@ def create_app(test_config=None):
         os.environ.get("RENDER") == "true"
         or os.environ.get("SESSION_COOKIE_SECURE", "").lower() == "true"
     )
+
     app.config["USERS_FILE"] = USERS_FILE
     app.config["HISTORY_FILE"] = HISTORY_FILE
     app.config["ENABLE_SCHEDULER"] = True
@@ -108,7 +115,10 @@ def create_app(test_config=None):
             if (
                 not token
                 or not submitted
-                or not secrets.compare_digest(str(token), str(submitted))
+                or not secrets.compare_digest(
+                    str(token),
+                    str(submitted),
+                )
             ):
                 abort(400, description="Invalid or missing CSRF token.")
 
@@ -121,7 +131,10 @@ def create_app(test_config=None):
                 flash("Please log in to access this page.", "warning")
                 return redirect(url_for("login"))
 
-            user = get_user_by_id(app.config["USERS_FILE"], user_id)
+            user = get_user_by_id(
+                app.config["USERS_FILE"],
+                user_id,
+            )
 
             if not user:
                 session.clear()
@@ -151,10 +164,18 @@ def create_app(test_config=None):
             return redirect(url_for("dashboard"))
 
         if request.method == "POST":
-            username = (request.form.get("username") or "").strip()
-            email = (request.form.get("email") or "").strip().lower()
+            username = (
+                request.form.get("username") or ""
+            ).strip()
+
+            email = (
+                request.form.get("email") or ""
+            ).strip().lower()
+
             password = request.form.get("password") or ""
-            confirm_password = request.form.get("confirm_password") or ""
+            confirm_password = (
+                request.form.get("confirm_password") or ""
+            )
 
             errors = []
 
@@ -172,12 +193,16 @@ def create_app(test_config=None):
             if pw_evaluation["score"] < 5:
                 errors.append(
                     "Password must meet all 5 security requirements ("
-                    + ", ".join(pw_evaluation["missing_requirements"])
+                    + ", ".join(
+                        pw_evaluation["missing_requirements"]
+                    )
                     + ")."
                 )
 
             if password != confirm_password:
-                errors.append("Password and confirm password do not match.")
+                errors.append(
+                    "Password and confirm password do not match."
+                )
 
             if not errors:
                 users = read_json(app.config["USERS_FILE"])
@@ -186,13 +211,17 @@ def create_app(test_config=None):
                     u["username"].lower() == username.lower()
                     for u in users
                 ):
-                    errors.append("This username is already registered.")
+                    errors.append(
+                        "This username is already registered."
+                    )
 
                 if any(
                     u["email"].lower() == email
                     for u in users
                 ):
-                    errors.append("This email address is already registered.")
+                    errors.append(
+                        "This email address is already registered."
+                    )
 
             if errors:
                 for err in errors:
@@ -205,7 +234,9 @@ def create_app(test_config=None):
                 ), 400
 
             now = utc_now()
-            expiry = now + timedelta(hours=PASSWORD_VALIDITY_HOURS)
+            expiry = now + timedelta(
+                hours=PASSWORD_VALIDITY_HOURS
+            )
 
             new_user = {
                 "user_id": str(uuid.uuid4()),
@@ -225,13 +256,13 @@ def create_app(test_config=None):
                 users.append(new_user)
                 write_json(app.config["USERS_FILE"], users)
 
-            # Send welcome email after successful registration.
             send_registration_email(email, username)
 
             flash(
                 "Registration successful! Please log in to continue.",
                 "success",
             )
+
             return redirect(url_for("login"))
 
         return render_template("register.html")
@@ -242,7 +273,10 @@ def create_app(test_config=None):
             return redirect(url_for("dashboard"))
 
         if request.method == "POST":
-            username = (request.form.get("username") or "").strip()
+            username = (
+                request.form.get("username") or ""
+            ).strip()
+
             password = request.form.get("password") or ""
 
             if not username or not password:
@@ -250,6 +284,7 @@ def create_app(test_config=None):
                     "Please enter both username and password.",
                     "danger",
                 )
+
                 return render_template(
                     "login.html",
                     username=username,
@@ -267,9 +302,13 @@ def create_app(test_config=None):
 
             if (
                 not user
-                or not check_password_hash(user["password_hash"], password)
+                or not check_password_hash(
+                    user["password_hash"],
+                    password,
+                )
             ):
                 flash("Invalid username or password.", "danger")
+
                 return render_template(
                     "login.html",
                     username=username,
@@ -287,6 +326,7 @@ def create_app(test_config=None):
                 f"Welcome back, {user['username']}!",
                 "success",
             )
+
             return redirect(url_for("dashboard"))
 
         return render_template("login.html")
@@ -304,8 +344,8 @@ def create_app(test_config=None):
             app.config["USERS_FILE"],
             session["user_id"],
         )
-        expiry_info = compute_expiry_info(user)
 
+        expiry_info = compute_expiry_info(user)
         history = read_json(app.config["HISTORY_FILE"])
 
         user_history = [
@@ -350,6 +390,7 @@ def create_app(test_config=None):
             app.config["USERS_FILE"],
             session["user_id"],
         )
+
         expiry_info = compute_expiry_info(user)
 
         if request.method == "POST":
@@ -360,6 +401,7 @@ def create_app(test_config=None):
                     "Please enter a password to analyze.",
                     "warning",
                 )
+
                 return render_template(
                     "analyze.html",
                     expiry=expiry_info,
@@ -372,8 +414,12 @@ def create_app(test_config=None):
                 "user_id": user["user_id"],
                 "strength": result["strength"],
                 "score": result["score"],
-                "completed_requirements": result["completed_requirements"],
-                "missing_requirements": result["missing_requirements"],
+                "completed_requirements": (
+                    result["completed_requirements"]
+                ),
+                "missing_requirements": (
+                    result["missing_requirements"]
+                ),
                 "recommendations": result["recommendations"],
                 "created_at": utc_now().isoformat(),
             }
@@ -476,12 +522,21 @@ def create_app(test_config=None):
             app.config["USERS_FILE"],
             session["user_id"],
         )
+
         expiry_info = compute_expiry_info(user)
 
         if request.method == "POST":
-            current_password = request.form.get("current_password") or ""
-            new_password = request.form.get("new_password") or ""
-            confirm_password = request.form.get("confirm_password") or ""
+            current_password = (
+                request.form.get("current_password") or ""
+            )
+
+            new_password = (
+                request.form.get("new_password") or ""
+            )
+
+            confirm_password = (
+                request.form.get("confirm_password") or ""
+            )
 
             errors = []
 
@@ -491,7 +546,6 @@ def create_app(test_config=None):
             ):
                 errors.append("Current password is incorrect.")
 
-            # Apply all five password requirements here too.
             new_pw_evaluation = evaluate_password(new_password)
 
             if new_pw_evaluation["score"] < 5:
@@ -582,6 +636,9 @@ def get_csrf_token():
 
 def ensure_json_file(path):
     with _file_lock:
+        directory = os.path.dirname(os.path.abspath(path))
+        os.makedirs(directory, exist_ok=True)
+
         if not os.path.exists(path):
             write_json(path, [])
         else:
@@ -673,6 +730,7 @@ def compute_expiry_info(user, now=None):
     created_dt = parse_iso_datetime(
         user["password_created_at"]
     )
+
     expiry_dt = created_dt + timedelta(
         hours=PASSWORD_VALIDITY_HOURS
     )
@@ -695,6 +753,7 @@ def compute_expiry_info(user, now=None):
     else:
         remaining_seconds = int(total_seconds)
         remaining_minutes = (remaining_seconds + 59) // 60
+
         remaining_time_formatted = format_remaining_time(
             remaining_seconds
         )
@@ -710,6 +769,7 @@ def compute_expiry_info(user, now=None):
 
         else:
             status = "normal"
+
             message = (
                 "Your password is active and valid for "
                 f"{remaining_time_formatted}."
@@ -807,9 +867,11 @@ def evaluate_password(password):
     completed = [
         c["label"] for c in checks if c["passed"]
     ]
+
     missing = [
         c["label"] for c in checks if not c["passed"]
     ]
+
     recommendations = [
         c["recommendation"] for c in checks if not c["passed"]
     ]
@@ -865,18 +927,28 @@ def format_report_for_view(record):
 # --------------------------------------------------
 
 def send_brevo_email(to_email, subject, message):
-    api_key = os.environ.get("BREVO_API_KEY", "").strip()
+    api_key = os.environ.get(
+        "BREVO_API_KEY",
+        "",
+    ).strip()
+
     sender_email = os.environ.get(
         "BREVO_SENDER_EMAIL",
         "",
     ).strip()
+
     sender_name = os.environ.get(
         "BREVO_SENDER_NAME",
         "Password Analysis Tool",
     ).strip()
 
     if not api_key or not sender_email:
-        logger.error("Brevo API configuration is missing.")
+        logger.error(
+            "Brevo configuration missing. "
+            "API key present: %s, sender email present: %s",
+            bool(api_key),
+            bool(sender_email),
+        )
         return False
 
     payload = {
@@ -907,25 +979,38 @@ def send_brevo_email(to_email, subject, message):
     )
 
     try:
-        with urllib.request.urlopen(req, timeout=20) as response:
+        with urllib.request.urlopen(
+            req,
+            timeout=20,
+        ) as response:
+
             logger.info(
                 "Brevo email sent successfully. HTTP status: %s",
                 response.status,
             )
+
             return True
 
     except urllib.error.HTTPError as exc:
-        logger.error(
-            "Brevo email failed. HTTP status: %s",
-            exc.code,
+        error_body = exc.read().decode(
+            "utf-8",
+            errors="replace",
         )
+
+        logger.error(
+            "Brevo email failed. HTTP status: %s. Response: %s",
+            exc.code,
+            error_body[:1000],
+        )
+
         return False
 
     except Exception as exc:
-        logger.error(
-            "Brevo email failed: %s",
+        logger.exception(
+            "Brevo email request failed: %s",
             type(exc).__name__,
         )
+
         return False
 
 
@@ -971,7 +1056,10 @@ def send_registration_email(to_email, username):
 def _process_user_expiry_notification(user, now):
     """Send an email when a user's password expires."""
 
-    expiry_info = compute_expiry_info(user, now=now)
+    expiry_info = compute_expiry_info(
+        user,
+        now=now,
+    )
 
     if (
         not expiry_info["is_expired"]
@@ -985,6 +1073,7 @@ def _process_user_expiry_notification(user, now):
         user["email_notified"] = True
         user["email_notified_at"] = now.isoformat()
         user["notification_status"] = "sent"
+
         return True, True
 
     user["email_notified"] = False
@@ -1081,6 +1170,7 @@ app = create_app()
 
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 5000))
+
     app.run(
         host="0.0.0.0",
         port=port,
