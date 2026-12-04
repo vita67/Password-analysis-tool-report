@@ -1,4 +1,3 @@
-
 import json
 import logging
 import os
@@ -36,8 +35,8 @@ DATA_DIR = os.environ.get("DATA_DIR") or BASE_DIR
 USERS_FILE = os.path.join(DATA_DIR, "users.json")
 HISTORY_FILE = os.path.join(DATA_DIR, "analysis_history.json")
 
-PASSWORD_VALIDITY_HOURS = 1
-WARNING_THRESHOLD_MINUTES = 10
+PASSWORD_VALIDITY_DAYS = 30
+WARNING_THRESHOLD_DAYS = 3
 
 EMAIL_REGEX = re.compile(
     r"^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$"
