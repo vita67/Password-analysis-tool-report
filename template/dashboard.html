@@ -1,3 +1,4 @@
+
 {% extends "base.html" %}
 {% block title %}Dashboard | Password Analysis Tool{% endblock %}
 
@@ -5,7 +6,7 @@
 <section class="page-header">
   <div>
     <h1>Welcome, {{ user.username }}!</h1>
-    <p class="muted">Manage your password security, view analysis metrics, and monitor your 1-hour expiry status.</p>
+    <p class="muted">Manage your password security, view analysis metrics, and monitor your 30-day expiry status.</p>
   </div>
   <div class="header-actions">
     <a href="{{ url_for('analyze') }}" class="btn btn-primary">Analyze Password</a>
