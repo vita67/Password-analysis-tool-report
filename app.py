@@ -234,6 +234,7 @@ def create_app(test_config=None):
 
             now = utc_now()
             expiry = now + timedelta(
+                days=PASSWORD_VALIDITY_DAYS
                 hours=PASSWORD_VALIDITY_HOURS
             )
 
