@@ -232,10 +232,8 @@ def create_app(test_config=None):
                     email=email,
                 ), 400
 
-            now = utc_now()
-            expiry = now + timedelta(
-                days=PASSWORD_VALIDITY_DAYS
-                hours=PASSWORD_VALIDITY_HOURS
+          now = utc_now()
+expiry = now + timedelta(days=PASSWORD_VALIDITY_DAYS)
             )
 
             new_user = {
